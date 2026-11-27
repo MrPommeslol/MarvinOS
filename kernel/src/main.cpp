@@ -2,8 +2,12 @@
 #include <cstddef>
 #include <limine.h>
 
-#include "./console_view/graphic_converter.h"
-
+#include "serial.h"
+#include "kprintf.h"
+#include "fb.h"
+#include "console.h"
+#include "keyboard.h"
+#include "input.h"
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
 // See specification for further info.
@@ -87,49 +91,64 @@ void hcf() {
 #endif
     }
 }
+
 }
 
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
 extern "C" void kmain() {
-    // Ensure the bootloader actually understands our base revision (see spec).
+    //  Versteht Limine die Version
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
         hcf();
     }
 
-    display_text_buffer *text_buffer = new display_text_buffer();
-
-    graphic_converter *converter = new graphic_converter (text_buffer);
-
-    // Call global constructors.
-    for (void (**ctor)() = __init_array_start; ctor < __init_array_end;) {
-        (*ctor++)();
+    // Serielle ausgabe initialisieren
+    if (serial_init() != 0) {
+        hcf();
     }
-    for (void (**ctor)() = __ctors_end; ctor > __ctors_start;) {
-        (*--ctor)();
-    }
+    serial_puts("\033[2J\033[H");
+    kprintf("Serial output is working\n");
 
-    // Ensure we got a framebuffer.
-    if (framebuffer_request.response == nullptr
-     || framebuffer_request.response->framebuffer_count < 1) {
+    // Existiert ein Bildschirm
+    if (framebuffer_request.response == NULL
+        || framebuffer_request.response->framebuffer_count < 1) {
+        kprintf("Fehler: Kein Framebuffer von Limine!\n");
         hcf();
     }
 
-    // Print the pattern to every framebuffer.
-    for (std::uint64_t i = 0; i < framebuffer_request.response->framebuffer_count; i++) {
-        limine_framebuffer *framebuffer = framebuffer_request.response->framebuffers[i];
+    struct limine_framebuffer *framebuffer = framebuffer_request.response->framebuffers[0];
 
-        converter->update_framebuffer(framebuffer);
-
-        // Ensure the framebuffer has 32-bit RGB pixels, the only kind we handle.
-        if (framebuffer->memory_model != LIMINE_FRAMEBUFFER_RGB || framebuffer->bpp != 32) {
-            hcf();
-        }
-
-        converter->paint_graphic();
+    // Passt das Format
+    if (framebuffer->memory_model != LIMINE_FRAMEBUFFER_RGB || framebuffer->bpp != 32) {
+        kprintf("Fehler: Framebuffer-Format wird nicht unterstuetzt!\n");
+        hcf();
     }
 
-    // We're done, just hang...
-    hcf();
+    // Grafik-Modul starten
+    if (fb_init(framebuffer) != 0) {
+        kprintf("Fehler: fb_init fehlgeschlagen!\n");
+        hcf();
+    }
+
+    kprintf("\n(Info: Bildschirm: %u x %u Pixel, %u Bit pro Pixel, Pitch %u Bytes)\n",
+            (unsigned int)framebuffer->width,
+            (unsigned int)framebuffer->height,
+            (unsigned int)framebuffer->bpp,
+            (unsigned int)framebuffer->pitch);
+
+    // Konsole starten
+    console_init(0xFFFFFF, 0x000040, 2, 16);
+    tprintf("Terminal output is working\n");
+
+    // Polling Tasteninput abfragen
+    keyboard_init();
+    char line[128];
+    while (1)
+    {
+        size_t len = input_readline(line, sizeof(line));
+        tprintf("(%u)\n", (unsigned int)len);
+    }
+
+    hcf(); // Fertig, für immer anhalten
 }
