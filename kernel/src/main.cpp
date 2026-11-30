@@ -2,12 +2,15 @@
 #include <cstddef>
 #include <limine.h>
 
+#include "memory_management/memory_management.h"
 #include "serial.h"
 #include "kprintf.h"
 #include "fb.h"
 #include "console.h"
 #include "keyboard.h"
 #include "input.h"
+
+#include "memory_management/memory_management.h"
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
 // See specification for further info.
@@ -131,6 +134,7 @@ extern "C" void kmain() {
         hcf();
     }
 
+
     kprintf("\n(Info: Bildschirm: %u x %u Pixel, %u Bit pro Pixel, Pitch %u Bytes)\n",
             (unsigned int)framebuffer->width,
             (unsigned int)framebuffer->height,
@@ -138,8 +142,12 @@ extern "C" void kmain() {
             (unsigned int)framebuffer->pitch);
 
     // Konsole starten
-    console_init(0xFFFFFF, 0x000040, 2, 16);
+    console_init(0x40FF40, 0x000000, 2, 16);
     tprintf("Terminal output is working\n");
+
+    void *pointer = mem_management::find_memory_for_memory_management_unit();
+    if (!pointer) kprintf("Memeory for MMU could not be found!\n");
+    mem_management::generate_memory_management_unit(pointer);
 
     // Polling Tasteninput abfragen
     keyboard_init();

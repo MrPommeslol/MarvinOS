@@ -1,0 +1,190 @@
+#include "memory_management.h"
+#include "../../limine-protocol/include/limine.h"
+#include <cstdint>
+#include "../kprintf.h"
+
+#include <new>
+
+using namespace mem_management;
+
+
+memory_management *mem_management::memory_management_unit = nullptr;
+limine_memmap_response mem_management::memory_map;
+
+__attribute__((used, section(".limine_requests")))
+volatile limine_memmap_request mem_management::memory_map_request = {
+    .id = LIMINE_MEMMAP_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+__attribute__((used, section(".limine_requests")))
+volatile limine_hhdm_request hhdm_request = {
+    .id = LIMINE_HHDM_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+static void *mem_management::physical_to_virtual(uint64_t physical_address) {
+    return reinterpret_cast<void *>(
+        physical_address + hhdm_request.response->offset
+    );
+}
+
+static uint64_t mem_management::virtual_to_physical(void *virtual_address) {
+    return reinterpret_cast<uint64_t> (virtual_address) - hhdm_request.response->offset;
+}
+
+uint64_t mem_management::get_end_of_memory_block (memory_block *memory_block) {
+    return memory_block->block_begin + memory_block->size_of_block - 1;
+}
+
+bool mem_management::is_memory_entry_useable (int index) {
+    return mem_management::memory_map.entries[index]->type == LIMINE_MEMMAP_USABLE;
+}
+
+int mem_management::get_size_of_memory_entry (int index) {
+    return mem_management::memory_map.entries[index]->length;
+}
+
+bool mem_management::is_block_a_in_block_b (
+    memory_block *memory_block_a,
+    memory_block *memory_block_b
+) {
+    uint64_t end_of_a = mem_management::get_end_of_memory_block(memory_block_a);
+    bool does_a_end_after_b_begins = end_of_a >= memory_block_b->block_begin;
+    return does_a_end_after_b_begins;
+}
+
+bool mem_management::is_overlap_between_memory_blocks (
+    memory_block *memory_block_a,
+    memory_block *memory_block_b
+) {
+    bool is_block_a_before_block_b = memory_block_a->block_begin < memory_block_b->block_begin;
+    if (is_block_a_before_block_b) {
+        return mem_management::is_block_a_in_block_b (memory_block_a, memory_block_b);
+    } else {
+        return mem_management::is_block_a_in_block_b (memory_block_b, memory_block_a);
+    }
+}
+
+void mem_management::copy_memory_block (memory_block source, memory_block *destination) {
+    destination->block_begin = source.block_begin;
+    destination->size_of_block = source.size_of_block;
+}
+
+void mem_management::read_memory_map_request () {
+    limine_memmap_response *ptr_on_response = memory_map_request.response;
+    memory_map = *ptr_on_response;
+
+    if (!ptr_on_response) kprintf("Error: no memory-map was returned by limine");
+}
+
+bool memory_management::is_max_allocation_reached () {
+    return (MAXIMUM_MEMORY_ALLOCATION <= number_of_allocations);
+}
+
+memory_block *memory_management::get_collision_block (memory_block *memory_block) {
+    for (int i=0; i < number_of_allocations; i++) {
+        bool is_overlap_between_blocks = is_overlap_between_memory_blocks (memory_block_information + i, memory_block);
+        if (is_overlap_between_blocks) return &memory_block_information[i];
+    }
+    return nullptr;
+}
+
+limine_memmap_entry *memory_management::get_memmap_entry (uint64_t mem_entry_index) {
+    return memory_map.entries[mem_entry_index];
+}
+
+uint64_t memory_management::search_memory_entry_for_useable_memory_block (uint64_t mem_entry_index, uint64_t requested_size) {
+    limine_memmap_entry *entry = get_memmap_entry(mem_entry_index);
+    uint64_t begin_of_entry = entry->base;
+    uint64_t end_of_entry   = entry->base + entry->length;
+
+    // This testblock is always pushed at the end of the stored block it collided with
+    // Starting with the beginning of the entry
+    memory_block testblock = {
+        .block_begin = begin_of_entry,
+        .size_of_block = requested_size,
+    };
+
+    while (testblock.block_begin + requested_size < end_of_entry) {
+        memory_block *conflicting_block = get_collision_block(&testblock);
+        if (!conflicting_block) return testblock.block_begin;
+        uint64_t memory_behind_conflicting_block = get_end_of_memory_block(conflicting_block) + 1;
+        testblock.block_begin = memory_behind_conflicting_block;
+    }
+    return 0;
+}
+
+uint64_t memory_management::search_memory_entries_for_useable_memory_block(unsigned int requested_size) {
+    for (uint64_t i = 0; i < memory_map.entry_count; i++) {
+        bool is_memory_entry_useable_and_big_enough = is_memory_entry_useable(i) && requested_size <= get_size_of_memory_entry(i);
+
+        if (is_memory_entry_useable_and_big_enough) {
+            uint64_t found_space = search_memory_entry_for_useable_memory_block(i, requested_size);
+            if (found_space) return found_space;
+        }
+    }
+    return 0;
+}
+
+void memory_management::mark_block_as_allocated (uint64_t block_begin, uint64_t requested_size) {
+    memory_block *memory_block = &memory_block_information[number_of_allocations];
+    memory_block->block_begin = block_begin;
+    memory_block->size_of_block = requested_size;
+    number_of_allocations++;
+}
+
+memory_management::memory_management (void *position_of_memory_management) {
+    number_of_allocations++;
+    memory_block_information[0].block_begin = virtual_to_physical(position_of_memory_management);
+    memory_block_information[0].size_of_block = sizeof(mem_management::memory_management);
+}
+
+void *memory_management::malloc (uint64_t requested_block_size) {
+    uint64_t found_block = search_memory_entries_for_useable_memory_block(requested_block_size);
+    bool allocation_can_be_done = !is_max_allocation_reached() && found_block;
+
+    if (allocation_can_be_done) {
+        mark_block_as_allocated (found_block, requested_block_size);
+        return physical_to_virtual(found_block);
+    }
+}
+
+void memory_management::free (void *destination, uint64_t size) {
+    // TODO: free-Logic
+}
+
+
+void *mem_management::find_memory_for_memory_management_unit () {
+    mem_management::read_memory_map_request();
+
+    uint64_t space_needed = sizeof(mem_management::memory_management);
+
+    for (uint64_t i = 0; i < mem_management::memory_map.entry_count; i++) {
+
+        limine_memmap_entry *entry = mem_management::memory_map.entries[i];
+
+        unsigned int space_available = (unsigned int)mem_management::get_size_of_memory_entry(i);
+        if (mem_management::is_memory_entry_useable(i) && space_needed <= space_available) {
+            return physical_to_virtual(entry->base);
+        }
+    }
+
+    return nullptr;
+}
+
+void mem_management::generate_memory_management_unit (void *memory_position) {
+    mem_management::memory_management_unit = ::new (memory_position) memory_management(memory_position);
+}
+
+void *mem_management::malloc (uint64_t requested_block_size) {
+    return memory_management_unit->malloc(requested_block_size);
+}
+
+template<typename T>
+void mem_management::free (T *destination, int number_of_instances) {
+    uint64_t requested_size = number_of_instances * sizeof(T);
+    memory_management_unit->free(destination, requested_size);
+}
