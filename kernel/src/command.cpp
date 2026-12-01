@@ -1,0 +1,105 @@
+#include "command.h"
+#include "string.h"
+#include "user.h"
+#include "kprintf.h"
+
+// Zerlegt die Zeile an Leerzeichen. Arbeitet direkt im Puffer:
+// Leerzeichen werden zu '\0', argv zeigt auf die Wortanfänge.
+static int tokenize(char *line, char **argv, int max_args)
+{
+    int argc = 0;
+    char *p = line;
+    while (*p != '\0')
+    {
+        while (*p == ' ') { *p = '\0'; p++; }   // Leerzeichen überspringen
+        if (*p == '\0') break;                  // Zeilenende
+        if (argc >= max_args) break;            // zu viele Wörter
+        argv[argc++] = p;                       // Wortanfang merken
+        while (*p != ' ' && *p != '\0') p++;    // bis Wortende laufen
+    }
+    return argc;
+}
+
+static const Command *find_command(const char *name)
+{
+    for (size_t i = 0; i < command_count; i++)
+        if (strcmp(command_table[i].name, name) == 0)
+            return &command_table[i];
+    return nullptr;
+}
+
+// Gibt z.B. "echo <text>..." aus
+static void print_usage(const Command *cmd)
+{
+    tprintf("%s", cmd->name);
+    for (size_t i = 0; i < cmd->arg_count; i++)
+    {
+        const CommandArg *a = &cmd->args[i];
+        if (a->required) tprintf(" <%s>", a->name);
+        else             tprintf(" [%s]", a->name);
+    }
+    if (cmd->variadic) tprintf("...");
+}
+
+static bool check_arg_count(const Command *cmd, int given)
+{
+    size_t min = 0;
+    for (size_t i = 0; i < cmd->arg_count; i++)
+        if (cmd->args[i].required) min++;
+
+    if ((size_t)given < min) return false;
+    if (cmd->variadic)       return true;
+    return (size_t)given <= cmd->arg_count;
+}
+
+void command_execute(char *line)
+{
+    char *argv[MAX_ARGS];
+    int argc = tokenize(line, argv, MAX_ARGS);
+    if (argc == 0) return;                       // leere Zeile: nichts tun
+
+    const Command *cmd = find_command(argv[0]);
+    if (cmd == nullptr)
+    {
+        tprintf("Error: Unknown command! Use help for command informations\n");
+        return;
+    }
+
+    if (!user_has_permission(current_user, cmd->required_level))
+    {
+        tprintf("Error: Permission denied! '%s' requires level %u\n",
+                cmd->name, (unsigned int)cmd->required_level);
+        return;
+    }
+
+    if (!check_arg_count(cmd, argc - 1))
+    {
+        tprintf("Error: Wrong arguments! Usage: ");
+        print_usage(cmd);
+        tprintf("\n");
+        return;
+    }
+
+    cmd->handler(argc - 1, argv + 1);            // ohne den Befehlsnamen
+}
+
+void command_print_help(void)
+{
+    tprintf("Available commands:\n");
+    for (size_t i = 0; i < command_count; i++)
+    {
+        const Command *cmd = &command_table[i];
+        print_usage(cmd);
+        tprintf("  -  %s", cmd->description);
+        if (!user_has_permission(current_user, cmd->required_level))
+            tprintf("  (no permission)");
+        tprintf("\n");
+
+        for (size_t j = 0; j < cmd->arg_count; j++)
+        {
+            const CommandArg *a = &cmd->args[j];
+            tprintf("    %s: %s%s\n", a->name, a->description,
+                    a->required ? "" : " (optional)");
+        }
+    }
+}

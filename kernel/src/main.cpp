@@ -9,6 +9,7 @@
 #include "console.h"
 #include "keyboard.h"
 #include "input.h"
+#include "command.h"
 
 #include "memory_management/memory_management.h"
 // Set the base revision to 6, this is recommended as this is the latest
@@ -154,8 +155,8 @@ extern "C" void kmain() {
     char line[128];
     while (1)
     {
-        size_t len = input_readline(line, sizeof(line));
-        tprintf("(%u)\n", (unsigned int)len);
+        input_readline(line, sizeof(line));
+        command_execute(line);
     }
 
     hcf(); // Fertig, für immer anhalten
