@@ -142,6 +142,26 @@ memory_management::memory_management (void *position_of_memory_management) {
     memory_block_information[0].size_of_block = sizeof(mem_management::memory_management);
 }
 
+memory_block *memory_management::get_memory_block_from_pointer (void *destination) {
+    uint64_t physical_pointer = virtual_to_physical(destination);
+
+    for (int i = 0; i < number_of_allocations; i++) {
+        bool is_memory_block_the_destination_block = memory_block_information[i].block_begin == physical_pointer;
+        if (is_memory_block_the_destination_block) {
+            return &memory_block_information[i];
+        }
+    }
+    return nullptr;
+}
+
+void memory_management::free_memory_block (memory_block *memory_block_to_free) {
+    int index_of_last_memory_block = number_of_allocations-1;
+    memory_block last_memory_block = memory_block_information[index_of_last_memory_block];
+    copy_memory_block(last_memory_block, memory_block_to_free);
+
+    number_of_allocations--;
+}
+
 void *memory_management::malloc (uint64_t requested_block_size) {
     uint64_t found_block = search_memory_entries_for_useable_memory_block(requested_block_size);
     bool allocation_can_be_done = !is_max_allocation_reached() && found_block;
@@ -153,7 +173,8 @@ void *memory_management::malloc (uint64_t requested_block_size) {
 }
 
 void memory_management::free (void *destination, uint64_t size) {
-    // TODO: free-Logic
+    memory_block *memory_block_to_free = get_memory_block_from_pointer (destination);
+    free_memory_block (memory_block_to_free);
 }
 
 

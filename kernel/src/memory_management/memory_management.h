@@ -50,6 +50,9 @@ namespace mem_management {
             uint64_t search_memory_entries_for_useable_memory_block(unsigned int size);
             void mark_block_as_allocated (uint64_t block_begin, uint64_t size);
 
+            memory_block *get_memory_block_from_pointer  (void *destination);
+            void free_memory_block (memory_block *memory_block_to_free);
+
         public:
             memory_management (void *position_of_memory_management);
 
