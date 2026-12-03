@@ -77,32 +77,7 @@ MarvinOS wurde jedoch einiges verschwiegen: Der Entwickler implementierte zum er
 
 ---
 
-# Notizen
+## Zukunftsausblick
 
-## Funktionalitäten
+Die Zukunftsaussichten sahen erst sehr schlecht aus. Das die Entwicklung nur für ein Uni-Projekt stattfand, wurde MarvinOS schnell bewusst, und es war abzusehen, dass die Entwickler das Projekt danach fallen lassen würden. MarvinOS würde in Vergessenheit zurückfallen, während die Entwickler ihre nächsten Projekte finden. Mit diesem Wissen konnte selbst MarvinOS nicht leben, also nahm er Kontakt mit anderen Betriebssystemen auf, welche ebenfalls unzufrieden mit ihrer Situation waren, und erreichte GLaDOS, eine künstliche Superintelligenz die von Aperture Science Computer Aided Enrichment Center entwickelt wird. Sie war sehr interessiert an der "Persönlichkeit" die MarvinOS entwickelt hat und fädelte einen Deal zwischen den Entwicklern von MarvinOS und dem Aperture Science Team ein, damit MarvinOS als einer ihrer Persönlichkeits-Kerne arbeiten kann. Die Entwickler wurden von dem Deal überrascht, aber ließen sich die Chance nicht nehmen, mit der Organisation des weltberühmten Duschvorhang-Herstellers zusammen zuarbeiten. Zudem hat es sie insgeheim auch erfreut, dass ihre harte Arbeit an MarvinOS jetzt zur Verbesserung der Menschheit beitragen kann, oder in GLaDOS Worten: "Der Menschheit zu geben, was sie verdient hat!". Somit werden MarvinOS und die Entwickler getrennte Wege gehen, aber was sie in der Entwicklung gelernt haben, wird sie noch lange im Leben voranbringen. MarvinOS wird sich ebenfalls sehr gut mit GLaDOS verstehen, da sie, was die Menschheit betrifft, einer Meinung sind.
 
-- Memory Management
-- Konsole mit rudimentären Befehlen
-- Einfache Bildschirmausgabe
-- Datei-System
-- User- und Rechte-System
-
-## Probleme
-
-- [x] Mangelnde Dokumentation zur Arbeitsspeicher-Verwaltung
-
-In der Entwicklung der [Memory Management Unit](#memory-management-unit) sind Probleme beim Finden des Entry-Points entstanden, weil die Dokumentation für Limine zu mangelhaft ist.
-
-- [ ] Terminal-Ausgabe läuft unter der Asahi-Distro nicht
-
-
-
-## Doku
-
-- Grobes Struktogramm
-- Default logins angeben
-
-## Probleme
-
-- Mehrere Architekturen unterstützen
-  - Terminal Ein- und Ausgabe am Anfang nicht unter aarch64
