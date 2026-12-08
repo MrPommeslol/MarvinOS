@@ -2,6 +2,9 @@
 #include "string.h"
 #include "user.h"
 #include "kprintf.h"
+#include "input.h"
+
+static bool is_space(char c) { return c == ' ' || c == '\n'; }
 
 // Zerlegt die Zeile an Leerzeichen. Arbeitet direkt im Puffer:
 // Leerzeichen werden zu '\0', argv zeigt auf die Wortanfänge.
@@ -11,11 +14,11 @@ static int tokenize(char *line, char **argv, int max_args)
     char *p = line;
     while (*p != '\0')
     {
-        while (*p == ' ') { *p = '\0'; p++; }   // Leerzeichen überspringen
-        if (*p == '\0') break;                  // Zeilenende
-        if (argc >= max_args) break;            // zu viele Wörter
-        argv[argc++] = p;                       // Wortanfang merken
-        while (*p != ' ' && *p != '\0') p++;    // bis Wortende laufen
+        while (is_space(*p)) { *p = '\0'; p++; }   // Leerzeichen überspringen
+        if (*p == '\0') break;                     // Zeilenende
+        if (argc >= max_args) break;               // zu viele Wörter
+        argv[argc++] = p;                          // Wortanfang merken
+        while (!is_space(*p) && *p != '\0') p++;   // bis Wortende laufen
     }
     return argc;
 }
@@ -31,7 +34,7 @@ static const Command *find_command(const char *name)
 // Gibt z.B. "echo <text>..." aus
 static void print_usage(const Command *cmd)
 {
-    tprintf("%s", cmd->name);
+    tprintf("  - %s", cmd->name);
     for (size_t i = 0; i < cmd->arg_count; i++)
     {
         const CommandArg *a = &cmd->args[i];
@@ -52,10 +55,15 @@ static bool check_arg_count(const Command *cmd, int given)
     return (size_t)given <= cmd->arg_count;
 }
 
-void command_execute(char *line)
+void command_execute(const char *line)
 {
+    char copy[INPUT_MAX];
+    size_t i = 0;
+    for (; line[i] != '\0' && i < sizeof(copy) - 1; i++) copy[i] = line[i];
+    copy[i] = '\0';
+
     char *argv[MAX_ARGS];
-    int argc = tokenize(line, argv, MAX_ARGS);
+    int argc = tokenize(copy, argv, MAX_ARGS);
     if (argc == 0) return;                       // leere Zeile: nichts tun
 
     const Command *cmd = find_command(argv[0]);
@@ -85,7 +93,7 @@ void command_execute(char *line)
 
 void command_print_help(void)
 {
-    tprintf("Available commands:\n");
+    tprintf("[ ---------- Available commands ---------- ]\n");
     for (size_t i = 0; i < command_count; i++)
     {
         const Command *cmd = &command_table[i];
@@ -98,7 +106,7 @@ void command_print_help(void)
         for (size_t j = 0; j < cmd->arg_count; j++)
         {
             const CommandArg *a = &cmd->args[j];
-            tprintf("    %s: %s%s\n", a->name, a->description,
+            tprintf("    -> %s: %s%s\n", a->name, a->description,
                     a->required ? "" : " (optional)");
         }
     }

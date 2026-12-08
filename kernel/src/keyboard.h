@@ -3,4 +3,4 @@
 
 void keyboard_init(void);
 uint8_t keyboard_read_scancode(void);
-char keyboard_getchar(void);
+char keyboard_poll(void);

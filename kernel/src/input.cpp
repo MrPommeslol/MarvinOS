@@ -1,45 +1,61 @@
 #include "input.h"
 #include "keyboard.h"
-#include "console.h"
 
-size_t input_readline(char *buffer, size_t max)
+static char buffer[INPUT_MAX];
+static size_t len = 0;
+static uint32_t version = 0;
+static bool finished = false;
+
+void input_init(void)
 {
-    size_t len = 0;   // wie viele Zeichen schon im Puffer stehen
+    keyboard_init();
+    len = 0;
+    buffer[0] = '\0';
+    version = 0;
+    finished = false;
+}
 
-    while (1)
+InputLine input_get(void)
+{
+    if (finished)
     {
-        char c = keyboard_getchar();
+        len = 0;
+        buffer[0] = '\0';
+        finished = false;
+        version++;
+    }
 
+    char c;
+    while (!finished && (c = keyboard_poll()) != 0)
+    {
         if (c == '\n')
         {
-            // Enter: Eingabe fertig
-            buffer[len] = '\0';
-            console_putc('\n');
-            return len;
+            buffer[len++] = '\n';
+            finished = true;
         }
-
-        if (c == '\b')
+        else if (c == '\b')
         {
-            // Rücktaste: nur löschen, wenn wir selbst etwas getippt haben
-            if (len > 0)
-            {
-                len--;
-                console_putc('\b');
-            }
+            if (len == 0) continue;
+            len --;
+        }
+        else if (c == '\t') // Tabs werden ignoriert
+        {
             continue;
         }
-
-        if (c == '\t')
+        else
         {
-            continue;   // Tab ignorieren wir erstmal
+            if (len >= INPUT_MAX - 2) continue; // Platz für \n und \0 lassen
+            buffer[len++] = c;
         }
 
-        // normales Zeichen: speichern und anzeigen, solange Platz ist
-        if (len < max - 1)
-        {
-            buffer[len] = c;
-            len++;
-            console_putc(c);
-        }
+        buffer[len] = '\0';
+        version++;
     }
+
+    return InputLine{ buffer, len, version };
+}
+
+bool input_is_finished(const InputLine& line)
+{
+    return line.len > 0 && line.text[line.len - 1] == '\n';
 }

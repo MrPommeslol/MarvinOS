@@ -85,45 +85,24 @@ uint8_t keyboard_read_scancode(void)
     return inb(KBD_DATA);
 }
 
-char keyboard_getchar(void)
+char keyboard_poll(void)
 {
-    while (1)
+    while (inb(KBD_STATUS) & 0x01)
     {
-        uint8_t scancode = keyboard_read_scancode();
+        uint8_t scancode = inb(KBD_DATA);
 
-        // Sondertasten (Pfeile, Entf, rechte Strg ...) beginnen mit 0xE0
-        if (scancode == 0xE0)
-        {
-            extended = 1;
-            continue;
-        }
-        if (extended)
-        {
-            extended = 0;
-            continue;   // Sondertasten ertmal ignorieren
-        }
+        if (scancode == 0xE0) { extended = 1; continue; }
+        if (extended) { extended = 0; continue; }
 
-        int released = scancode & 0x80;   // Bit 7 = losgelassen?
-        uint8_t key = scancode & 0x7F;   // reine Tastennummer
+        int released = scancode & 0x80;
+        uint8_t key = scancode & 0x7F;
 
-        // Shift merken
-        if (key == SC_LSHIFT || key == SC_RSHIFT)
-        {
-            shift_pressed = !released;
-            continue;
-        }
-
-        // Loslassen interessiert uns bei normalen Tasten nicht
-        if (released)
-        {
-            continue;
-        }
+        if (key == SC_LSHIFT || key == SC_RSHIFT) { shift_pressed = !released; continue; }
+        if (released) continue;
 
         char c = shift_pressed ? keymap_shift[key] : keymap_normal[key];
-        if (c != 0)
-        {
-            return c;
-        }
-        // c == 0 -> Taste ohne Zeichen (z. B. Strg) -> weiter warten
+        if (c != 0) return c;
     }
+
+    return 0;
 }

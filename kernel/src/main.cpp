@@ -7,7 +7,6 @@
 #include "kprintf.h"
 #include "fb.h"
 #include "console.h"
-#include "keyboard.h"
 #include "input.h"
 #include "command.h"
 
@@ -142,21 +141,23 @@ extern "C" void kmain() {
             (unsigned int)framebuffer->bpp,
             (unsigned int)framebuffer->pitch);
 
-    // Konsole starten
+    // Terminal starten
     console_init(0x40FF40, 0x000000, 2, 16);
-    tprintf("Terminal output is working\n");
 
     void *pointer = mem_management::find_memory_for_memory_management_unit();
     if (!pointer) kprintf("Memeory for MMU could not be found!\n");
     mem_management::generate_memory_management_unit(pointer);
 
-    // Polling Tasteninput abfragen
-    keyboard_init();
-    char line[128];
+    //Polling
+    input_init();
     while (1)
     {
-        input_readline(line, sizeof(line));
-        command_execute(line);
+        InputLine line = input_get();
+        tupdate(line);
+        if (input_is_finished(line))
+        {
+            command_execute(line.text);
+        }
     }
 
     hcf(); // Fertig, für immer anhalten

@@ -27,5 +27,5 @@ struct Command
 extern const Command command_table[];
 extern const size_t  command_count;
 
-void command_execute(char *line);
+void command_execute(const char *line);
 void command_print_help(void);
