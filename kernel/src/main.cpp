@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <limine.h>
 
-#include "memory_management/memory_management.h"
 #include "serial.h"
 #include "kprintf.h"
 #include "fb.h"
@@ -11,7 +10,10 @@
 #include "input.h"
 #include "command.h"
 
+#include "ahci_device_handler/ahci_device_manager.h"
 #include "memory_management/memory_management.h"
+
+#include <new>
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
 // See specification for further info.
@@ -149,6 +151,9 @@ extern "C" void kmain() {
     void *pointer = mem_management::find_memory_for_memory_management_unit();
     if (!pointer) kprintf("Memeory for MMU could not be found!\n");
     mem_management::generate_memory_management_unit(pointer);
+
+    void *ptr = mem_management::malloc(sizeof(ahci_device_manager));
+    ::new (ptr) ahci_device_manager();
 
     // Polling Tasteninput abfragen
     keyboard_init();
