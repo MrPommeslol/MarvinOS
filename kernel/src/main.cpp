@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <limine.h>
 
+#include "ahci_device_handler/ahci_handler.h"
 #include "serial.h"
 #include "kprintf.h"
 #include "fb.h"
@@ -153,7 +154,7 @@ extern "C" void kmain() {
     mem_management::generate_memory_management_unit(pointer);
 
     void *ptr = mem_management::malloc(sizeof(ahci_device_manager));
-    ::new (ptr) ahci_device_manager();
+    ahci_device_manager *device_manager = ::new (ptr) ahci_device_manager();
 
     // Polling Tasteninput abfragen
     keyboard_init();

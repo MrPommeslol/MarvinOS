@@ -3,6 +3,7 @@
 #include "../kprintf.h"
 #include "../memory_management/memory_management.h"
 #include <cstdint>
+#include <new>
 
 
 pci_device_address get_pci_device_address (pci_device_information pci) {
@@ -23,6 +24,11 @@ pci_device_address extend_pci_device_address (pci_device_address original_addres
 uint32_t read_pci_information (pci_device_address value) {
     outl(PCI_OUTL_ADDRESS, value);
     return inl(PCI_INL_ADDRESS);
+}
+
+void write_pci_information (pci_device_address address, uint32_t value) {
+    outl(PCI_OUTL_ADDRESS, address);
+    outl(PCI_INL_ADDRESS, value);
 }
 
 bool is_class_reg_ahci (uint32_t class_reg) {
@@ -70,10 +76,22 @@ void ahci_device_manager::find_all_ahci_devices() {
                 break;
 
             tprintf("AHCI-Storage found at Bus %u // DeviceID %u\n", bus, device);
-            ahci_storage_addresses[number_of_ahci_storages] = get_pci_device_address(device_info);
+            managed_ahci_devices[number_of_ahci_storages] = create_new_ahci_handler_from_id(get_pci_device_address(device_info));
             number_of_ahci_storages++;
         }
     }
+}
+
+
+ahci_handler *ahci_device_manager::get_ahci_handler_by_id (int id) {
+    if (number_of_ahci_storages <= id) return nullptr;
+    return managed_ahci_devices[id];
+}
+
+ahci_handler *ahci_device_manager::create_new_ahci_handler_from_id (pci_device_address address) {
+    ahci_handler *ptr_on_new_handler = static_cast<ahci_handler *>(mem_management::malloc(sizeof(ahci_handler)));
+    ::new (ptr_on_new_handler) ahci_handler(address);
+    return ptr_on_new_handler;
 }
 
 int ahci_device_manager::get_number_of_ahci_devices() {

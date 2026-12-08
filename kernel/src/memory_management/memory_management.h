@@ -14,7 +14,8 @@ namespace mem_management {
     } memory_block;
 
     static void *physical_to_virtual(uint64_t physical_address);
-    static uint64_t virtual_to_physical(void *virtual_address);
+    uint64_t virtual_to_physical(void *virtual_address);
+    void *map_mmio(uint64_t physical_address, uint64_t size);
 
     uint64_t get_end_of_memory_block (memory_block *memory_block);
     bool is_memory_entry_useable (int index);
@@ -27,6 +28,7 @@ namespace mem_management {
 
     extern limine_memmap_response memory_map;
     extern volatile limine_memmap_request memory_map_request;
+    extern volatile limine_hhdm_request hhdm_request;
 
     void read_memory_map_request();
 

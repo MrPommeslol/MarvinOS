@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ahci_handler.h"
 #include <cstdint>
 #include <cstddef>
 
@@ -31,7 +32,6 @@
 #define MAX_AHCI_DEVICES 32
 #define SECTOR_SIZE 512
 
-typedef uint32_t pci_device_address;
 typedef struct _pci_device {
     uint8_t bus;
     uint8_t device;
@@ -42,6 +42,7 @@ pci_device_address get_pci_device_address (pci_device_information pci_device);
 pci_device_address extend_pci_device_address (pci_device_address original_address, uint8_t additional_info);
 
 uint32_t read_pci_information (pci_device_address value);
+void write_pci_information (pci_device_address address, uint32_t value);
 
 bool is_device_ahci_device (pci_device_information pci_device);
 bool is_device_existent (pci_device_information pci_device);
@@ -49,13 +50,15 @@ bool is_device_existent (pci_device_information pci_device);
 class ahci_device_manager {
     private:
         int number_of_ahci_storages = 0;
-        pci_device_address ahci_storage_addresses[MAX_AHCI_DEVICES];
+        ahci_handler *managed_ahci_devices[MAX_AHCI_DEVICES];
 
         void find_all_ahci_devices();
+        ahci_handler *create_new_ahci_handler_from_id (pci_device_address address);
 
     public:
         ahci_device_manager() {
             find_all_ahci_devices();
         }
         int get_number_of_ahci_devices();
+        ahci_handler *get_ahci_handler_by_id (int id);
 };

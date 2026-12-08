@@ -101,6 +101,7 @@ run-hdd: edk2-ovmf-bins $(IMAGE_NAME).hdd
 		$(QEMU_MACHINE_FLAGS) \
 		$(QEMU_UEFI_FLAGS) \
 		-hda $(IMAGE_NAME).hdd \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 
 ifeq ($(ARCH),x86_64)
@@ -110,6 +111,7 @@ run-bios: $(IMAGE_NAME).iso
 		$(QEMU_MACHINE_FLAGS) \
 		-cdrom $(IMAGE_NAME).iso \
 		-boot d \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 
 .PHONY: run-hdd-bios
@@ -117,6 +119,7 @@ run-hdd-bios: $(IMAGE_NAME).hdd
 	qemu-system-$(ARCH) \
 		$(QEMU_MACHINE_FLAGS) \
 		-hda $(IMAGE_NAME).hdd \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 endif
 
