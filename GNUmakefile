@@ -10,6 +10,15 @@ ARCH := x86_64
 # Default user QEMU flags. These are appended to the QEMU command calls.
 QEMUFLAGS := -m 2G
 
+# The storage image with the FAT32-partition for MarvinOS
+STORAGE_IMAGE := marvinOS-image.img
+
+# Adding additional flags to add a bus with the storage image using AHCI
+QEMU_STORAGE_FLAGS := \
+    -drive if=none,id=fat32,file=$(STORAGE_IMAGE),format=raw \
+    -device ich9-ahci,id=ahci \
+    -device ide-hd,drive=fat32,bus=ahci.0
+
 # Internal architecture specific variables that should not be changed by the
 # user. x86_64 images get an MBR, the most portable form for BIOS and UEFI.
 override XORRISO_BIOS_FLAGS :=
@@ -83,6 +92,7 @@ run: edk2-ovmf-bins $(IMAGE_NAME).iso
 		$(QEMU_MACHINE_FLAGS) \
 		$(QEMU_UEFI_FLAGS) \
 		-cdrom $(IMAGE_NAME).iso \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 
 .PHONY: run-hdd
@@ -91,6 +101,7 @@ run-hdd: edk2-ovmf-bins $(IMAGE_NAME).hdd
 		$(QEMU_MACHINE_FLAGS) \
 		$(QEMU_UEFI_FLAGS) \
 		-hda $(IMAGE_NAME).hdd \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 
 ifeq ($(ARCH),x86_64)
@@ -100,6 +111,7 @@ run-bios: $(IMAGE_NAME).iso
 		$(QEMU_MACHINE_FLAGS) \
 		-cdrom $(IMAGE_NAME).iso \
 		-boot d \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 
 .PHONY: run-hdd-bios
@@ -107,6 +119,7 @@ run-hdd-bios: $(IMAGE_NAME).hdd
 	qemu-system-$(ARCH) \
 		$(QEMU_MACHINE_FLAGS) \
 		-hda $(IMAGE_NAME).hdd \
+		$(QEMU_STORAGE_FLAGS) \
 		$(QEMUFLAGS)
 endif
 

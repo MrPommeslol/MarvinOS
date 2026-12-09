@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <limine.h>
 
-#include "memory_management/memory_management.h"
+#include "ahci_device_handler/ahci_handler.h"
 #include "serial.h"
 #include "kprintf.h"
 #include "fb.h"
@@ -10,7 +10,10 @@
 #include "input.h"
 #include "command.h"
 
+#include "ahci_device_handler/ahci_device_manager.h"
 #include "memory_management/memory_management.h"
+
+#include <new>
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
 // See specification for further info.
@@ -150,6 +153,9 @@ extern "C" void kmain() {
 
     //Polling
     input_init();
+    void *ptr = mem_management::malloc(sizeof(ahci_device_manager));
+    ahci_device_manager *device_manager = ::new (ptr) ahci_device_manager();
+
     while (1)
     {
         InputLine line = input_get();

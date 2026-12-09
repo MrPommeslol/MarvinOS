@@ -2,11 +2,78 @@
 #include "../../limine-protocol/include/limine.h"
 #include <cstdint>
 #include "../kprintf.h"
+#include "../memory.hpp"
 
 #include <new>
 
 using namespace mem_management;
 
+namespace {
+
+constexpr uint64_t PAGE_SIZE = 0x1000;
+constexpr uint64_t PAGE_ADDRESS_MASK = 0x000FFFFFFFFFF000;
+constexpr uint64_t PAGE_PRESENT = 1;
+constexpr uint64_t PAGE_WRITABLE = 1 << 1;
+constexpr uint64_t PAGE_WRITE_THROUGH = 1 << 3;
+constexpr uint64_t PAGE_CACHE_DISABLE = 1 << 4;
+constexpr uint64_t PAGE_LARGE = 1 << 7;
+
+uint64_t *allocate_page_table() {
+    void *allocation = mem_management::malloc(PAGE_SIZE * 2);
+    if (!allocation) return nullptr;
+
+    uintptr_t aligned_address =
+        (reinterpret_cast<uintptr_t>(allocation) + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    auto *table = reinterpret_cast<uint64_t *>(aligned_address);
+    memset(table, 0, PAGE_SIZE);
+    return table;
+}
+
+volatile uint64_t *get_or_create_page_table(volatile uint64_t &entry) {
+    if (entry & PAGE_PRESENT) {
+        if (entry & PAGE_LARGE) return nullptr;
+        uint64_t table_address =
+            (entry & PAGE_ADDRESS_MASK) + mem_management::hhdm_request.response->offset;
+        return reinterpret_cast<volatile uint64_t *>(table_address);
+    }
+
+    uint64_t *table = allocate_page_table();
+    if (!table) return nullptr;
+
+    uint64_t table_physical_address = mem_management::virtual_to_physical(table);
+    entry = (table_physical_address & PAGE_ADDRESS_MASK) | PAGE_PRESENT | PAGE_WRITABLE;
+    return table;
+}
+
+bool map_mmio_page(uint64_t physical_address) {
+    uint64_t hhdm_offset = mem_management::hhdm_request.response->offset;
+    uintptr_t virtual_address = static_cast<uintptr_t>(hhdm_offset + physical_address);
+
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    auto *pml4 = reinterpret_cast<volatile uint64_t *>(
+        hhdm_offset + (cr3 & PAGE_ADDRESS_MASK)
+    );
+
+    volatile uint64_t *pdpt = get_or_create_page_table(pml4[(virtual_address >> 39) & 0x1FF]);
+    if (!pdpt) return false;
+    volatile uint64_t *pd = get_or_create_page_table(pdpt[(virtual_address >> 30) & 0x1FF]);
+    if (!pd) return false;
+    volatile uint64_t *pt = get_or_create_page_table(pd[(virtual_address >> 21) & 0x1FF]);
+    if (!pt) return false;
+
+    volatile uint64_t &entry = pt[(virtual_address >> 12) & 0x1FF];
+    if ((entry & PAGE_PRESENT) && (entry & PAGE_ADDRESS_MASK) != physical_address) {
+        return false;
+    }
+
+    entry = (physical_address & PAGE_ADDRESS_MASK) | PAGE_PRESENT | PAGE_WRITABLE
+        | PAGE_WRITE_THROUGH | PAGE_CACHE_DISABLE;
+    __asm__ volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
+    return true;
+}
+
+}
 
 memory_management *mem_management::memory_management_unit = nullptr;
 limine_memmap_response mem_management::memory_map;
@@ -19,7 +86,7 @@ volatile limine_memmap_request mem_management::memory_map_request = {
 };
 
 __attribute__((used, section(".limine_requests")))
-volatile limine_hhdm_request hhdm_request = {
+volatile limine_hhdm_request mem_management::hhdm_request = {
     .id = LIMINE_HHDM_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
@@ -27,12 +94,30 @@ volatile limine_hhdm_request hhdm_request = {
 
 static void *mem_management::physical_to_virtual(uint64_t physical_address) {
     return reinterpret_cast<void *>(
-        physical_address + hhdm_request.response->offset
+        physical_address + mem_management::hhdm_request.response->offset
     );
 }
 
-static uint64_t mem_management::virtual_to_physical(void *virtual_address) {
-    return reinterpret_cast<uint64_t> (virtual_address) - hhdm_request.response->offset;
+
+uint64_t mem_management::virtual_to_physical(void *virtual_address) {
+    return reinterpret_cast<uint64_t> (virtual_address) - mem_management::hhdm_request.response->offset;
+}
+
+void *mem_management::map_mmio(uint64_t physical_address, uint64_t size) {
+    if (size == 0 || physical_address + size < physical_address) return nullptr;
+
+    uint64_t page_begin = physical_address & ~(PAGE_SIZE - 1);
+    uint64_t page_end = (physical_address + size + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    if (page_end < physical_address) return nullptr;
+
+    for (uint64_t page = page_begin; page < page_end; page += PAGE_SIZE) {
+        if (!map_mmio_page(page)) return nullptr;
+    }
+
+    uintptr_t mapped_address = static_cast<uintptr_t>(
+        hhdm_request.response->offset + physical_address
+    );
+    return reinterpret_cast<void *>(mapped_address);
 }
 
 uint64_t mem_management::get_end_of_memory_block (memory_block *memory_block) {
