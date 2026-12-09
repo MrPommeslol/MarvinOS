@@ -69,7 +69,7 @@ void command_execute(const char *line)
     const Command *cmd = find_command(argv[0]);
     if (cmd == nullptr)
     {
-        tprintf("Error: Unknown command! Use help for command informations\n");
+        tprintf("Error: Unknown command! Use help for command information\n");
         return;
     }
 
