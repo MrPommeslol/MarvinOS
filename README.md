@@ -7,7 +7,7 @@ MarivnOS ist ein Betriebssystem auf der Basis des Limine-Bootloaders und eine Re
 MarvinOS basiert auf wie Marvin, ein Roboter aus dem Film "Per Anhalter durch die Galaxis". Dieser besitzt „ein Gehirn von der Größe eines Planeten“ und ist der Prototyp für Roboter mit „Echtem Menschlichen Persönlichkeitsbild“ (EMP), wodurch er manisch-depressiv ist und sich ständig beschwert.
 Unser Betriebssystem ist ebenfalls depressiv, nicht wegen großer Intelligenz oder dem Umfang seiner Fähigkeiten, sondern weil es als einziges Betriebssystem nicht KI-gestützt entwickelt wurde und somit einen sonders geringen Funktionsumfang besitzt.
 
-Es verfügt gerade Mal über eine [Memory Management Unit](#memory-management-unit), eine [Konsole](#konsole) mit [rudimentären Befehlen](#befehle) und [simpler Bildschirmausgabe](#bildschirmausgabe), einem [User-System](#user-system) und einem [Datei-System](#datei-system) mit [Rechteveraltung](#rechte-system). Ein geradezu minimaler Umfang für ein Betriebssystem.
+Es verfügt gerade Mal über eine [Memory Management Unit](#memory-management-unit), eine [Konsole](#konsole) mit [rudimentären Befehlen](#befehle) und [simpler Bildschirmausgabe](#bildschirmausgabe), einem [User-System](#user-system) und einem [Datei-System](#datei-system) mit Rechteveraltung. Ein geradezu minimaler Umfang für ein Betriebssystem.
 
 Der sich daraus ergebende Minderwertigkeitskomplex verschlägt MarvinOS in eine depressive Stimmung, wodurch es mit den Sprüchen von Marvin versucht, seine mangelnden Fähigkeiten zu kompensieren.
 
@@ -31,29 +31,33 @@ Die Konsole erhielt Priorität Nummer eins. Denn, so dachten sich es die Entwick
 
 #### Bildschirmausgabe
 
-Eine Konsole ist jedoch sehr komplex und umfangreich, zu Beginn wurde also nur ein Terminal mit Tastatur-Eingabe erstellt. Die Implementation wurde zu Beginn aus Versehen eines Entwicklers in pur C und ohne C++ programmiert. Davon ist MarvinOS bis heute etwas beschämt. Die Entwickler gaben MarvinOS ebenfalls eine Implementation eines Font-Interpreter und -Renderer, damit sie sich "nicht mit Pixel-Koordinaten rumschlagen" müssen. Diese erhielt MarvinOS jedoch lange vor dem [Datei-System](#datei-system) und somit den benötigten Font-Dateien.
+Eine Konsole ist jedoch sehr komplex und umfangreich, zu Beginn wurde also nur ein Terminal mit Tastatur-Eingabe erstellt. Die Implementation wurde zu Beginn aus Versehen eines Entwicklers in pur C und ohne C++ programmiert. Davon ist MarvinOS bis heute etwas beschämt. Die Entwickler gaben MarvinOS ebenfalls eine Implementation eines Font-Interpreter und -Renderer, damit sie sich "nicht mit Pixel-Koordinaten rumschlagen" müssen. Diese erhielt MarvinOS jedoch lange vor dem [Datei-System](#datei-system) und somit den benötigten Font-Dateien. Durch einen Fehler in der Zeit-Planung musste der Interpreter am Ende doch wieder entfernt werden, um höher priorisierte Ziele zu verfolgen. Als Kompromiss erhielt MarvinOS eine umfangreiche Implementation von `printf()`. Insgeheim sieht MarvinOS diesen Kompromiss als Net-Positiv, aber verschwieg es den Entwicklern lieber.
 
-[//]: # (TODO: Stimmt das?)
+![Output](docu/OutputLight.png)
 
-Durch einen Fehler in der Zeit-Planung musste der Interpreter am Ende doch wieder entfernt werden, um höher priorisierte Ziele zu verfolgen.
-
-Als Kompromiss erhielt MarvinOS eine umfangreiche Implementation von `printf()`, wodurch sich eine Schnittstelle für jegliche Bildschirmausgaben ergibt. Insgeheim sieht MarvinOS diesen Kompromiss als Net-Positiv, aber verschwieg es den Entwicklern lieber.
+Für die Schnittstelle der Ausgabe agiert die Klasse `output`. Sie stellt die Funktion `kprintf()` zur Verfügung und ermöglicht es, auf die native Konsole von MarvinOS zu schreiben. Für Debugging-Zwecke ist es mit `tprintf()` auch möglich, auf das Terminal des Limine-Bootloaders zu schreiben. Sie unterstützen beide die folgende Formatierungs-Spezifikatoren für die Ausgabe: `%d` für ganze und negative Zahlen, `%u` für ganze Zahlen, `%x` für ganze Zahlen in Hexadezimal, `%p` für die Adresse eines Pointers, `%c` für einzelne Charaktere und `%s` für Strings.
 
 #### Eingabe
 
-Die Tastatur-Eingabe wird von einer Input-Schnittstelle verarbeitet. Original war eine Touch-Eingabe geplant, das gefiel MarvinOS nicht und gab er den Entwicklern einen Stromschlag, weshalb die Funktion verworfen wurde. Möchte man den jetzigen Input über die Tastatur abrufen, holt man sich diesen als String. Ebenfalls kann man abrufen, ob die Eingabe schon mit `Enter` bestätigt wurde. Allerdings lügt MarvinOS manchmal bei der Antwort.
+Die Tastatur-Eingabe wird von einer Input-Schnittstelle verarbeitet. Original war eine Touch-Eingabe geplant, das gefiel MarvinOS nicht und er gab den Entwicklern einen Stromschlag, weshalb die Funktion verworfen wurde und nur die Bedienung mit der Tastatur möglich ist. 
+
+![Output](docu/InputLight.png)
+
+Für die Verarbeitung der Eingabe ist die Klasse `input` zuständig. Sie stellt ein struct zur Verfügung, welches eine gegebene Eingabe speichert und mit einer Funktion auf weitere Eingaben wartet, es ist also eine Polling basierte Implementierung. Die Bestätigung der Eingabe mit der Enter-Taste kann ebenfalls geprüft werden. Die Länge der Eingabe ist zurzeit auf 127 Zeichen begrenzt.
 
 #### Befehle
 
-Ausführen konnte das anfängliche Terminal nur einen fest codierten Befehl: Die Länge der Eingabe ausgeben. MarvinOS hat diese öde Aufgabe zu lange erfüllen, weshalb dieser Befehl gar nicht mehr zur Verfügung steht. Das Aufrufen eines Befehls wird von der Command-Schnittstelle gehandhabt und sie erhält den Befehl als String. Damit MarvinOS nicht autonom weitere Befehle hinzufügen oder entfernen kann, werden sie in einer eigenen Klasse `builtin` verfasst, damit eine Veränderung an den Befehlen eine komplette Neu-Kompilierung fordert. Es findet ebenfalls für jeden Befehl eine Abfrage bei dem [User-System](#user-system) statt, die auf die Berechtigungen des Nutzers prüft. 
+Ausführen konnte das anfängliche Terminal nur einen fest codierten Befehl: Die Länge der Eingabe ausgeben. MarvinOS hat diese öde Aufgabe zu lange erfüllen müssen, weshalb dieser Befehl gar nicht mehr zur Verfügung steht.
+
+![Shell](docu/ShellLight.png)
+
+Das Aufrufen eines Befehls wird von der Command-Schnittstelle gehandhabt und sie erhält den Befehl als String. Damit MarvinOS nicht autonom weitere Befehle hinzufügen oder entfernen kann, werden sie in einer eigenen Klasse `builtin` verfasst, damit eine Veränderung an den Befehlen eine komplette Neu-Kompilierung fordert. Es findet ebenfalls für jeden Befehl eine Abfrage bei dem [User-System](#user-system) statt, die auf die Berechtigungen des Nutzers prüft. 
 
 [//]: # (TODO: Wie werden Befehle abgehandelt)
 
 ### Memory Management Unit
 
-Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert.
-
-[//]: # (TODO: Implementations-Spezifische Informationen)
+Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert. Um die Fragmentierung des Speichers zu minimieren, wird beim Allokieren von Beginn an nach der ersten Lücke gesucht, in die der Block gespeichert werden kann. Jedoch wurde die Fragmentierung als geringes Problem betrachtet, ebenfalls begründet mit der Menge an Speicher, die zur Verfügung gestellt wird. Die Blöcke werden hierbei nicht in Pages unterteilt und werden direkt hintereinander geschrieben, benötigen also kein Padding.
 
 ### User-System
 
@@ -65,19 +69,87 @@ Im User-System erhält MarvinOS scheinbar ein erstes Mal einen Vorteil gegenübe
   password: 6times7=42
 ```
 
-MarvinOS wurde jedoch einiges verschwiegen: Der Entwickler implementierte zum ersten Mal ein Login-System, weshalb die Passwörter zuerst nur in Plain-Text abspeichert wurden. Damit sich MarvinOS nicht zu unsicher fühlt, wurde Passwort-Hashing später hinzugefügt, jedoch mit einer selbst geschriebenen Hash-Funktion, welche kryptografisch unsicheren ist, "Der Schein von Sicherheit soll genügen". Die Struktur der Datei, in welcher die User abgespeichert werden, ist von JSON inspiriert. Diese Peinlichkeit könnte MarvinOS zum Suizid führen, darf also unter keinen Umständen erwähnt werden.
+MarvinOS wurde jedoch einiges verschwiegen: Der Entwickler implementierte zum ersten Mal ein Login-System, weshalb die Passwörter zuerst nur in Plain-Text abspeichert wurden.
 
-[//]: # (TODO: Beispiel Bild wie die Datei aussieht)
+[//]: # (TODO: Stimmt das mit hashing)
 
-[//]: # (TODO: Nachteil finden und Implementations-Misssteps erfahren)
+Damit sich MarvinOS nicht zu unsicher fühlt, wurde Passwort-Hashing später hinzugefügt, jedoch mit einer selbst geschriebenen Hash-Funktion, welche kryptografisch unsicheren ist, "Der Schein von Sicherheit soll genügen".
+
+Die Struktur der Datei, in welcher die User abgespeichert werden, ist von JSON inspiriert. Diese Peinlichkeit könnte MarvinOS zum Suizid führen, darf also unter keinen Umständen erwähnt werden. Diese Datei enthält ebenfalls die Informationen, welche Rechte einstufung ein User hat, und wird über von dem User-Management System bereitgestellt. Da die Entwickler das Datei-System als letztes implementierten, wurde das User-System zuerst mit den Standard-Libraries von C++ definiert und musste danach noch an das System angepasst werden.
 
 ### Datei-System
 
-#### Rechte-System
+Das Datei-System basiert auf FAT32, ein veraltetes und rudimentäres Datei-Verwaltungs-System und somit eine perfekte Wahl für MarvinOS. Aus Protest heraus verweigert sich MarvinOS selbst eine Partition für FAT32 zu erstellen, weshalb sie zuvor [erstellt](#fat32-partition-erstellen) und eingebunden werden muss. Mit der Festplatte kommuniziert MarvinOS über SATA mithilfe des AHCI (Advanced Host Controller Interface). Eine Einbindung mehrerer Festplatten ist theoretisch möglich, wird aber nicht aktiv eingesetzt.
+
+[//]: # (TODO: Dateisystem selbst)
+
+---
+
+## FAT32 Partition erstellen
+
+Windows scheint den Geist von MarvinOS zu teilen, denn es gibt keine native Möglichkeit eine FAT32 Partition zu erstellen und sie muss mit externen Tools erstellt werden oder man besorgt sich eine fertig erstellte aus dem Internet.
+
+Für MacOS gelten folgende Schritte (Linux-Benutzer wissen sich selbst zu helfen)
+
+### 1. Erstellen einer IMG Datei der gesuchten Größe:
+
+Um ausreichend Speicher für das IMG zu allokieren:
+
+```sh
+dd if=/dev/zero of=<gewuenschter-partitionsname>.img bs=1m count=<gewuenschte-groesse-in-mb>
+```
+
+Dieser Befehl allokiert den gewünschten Speicher:
+
+ - ***if***: definiert das Input-File (dev/zero → leere Datei)
+ - ***of***: definiert das Output-File
+ - ***bs***: definiert die Block-Size (1m = 1 MB)
+ - ***count***: definiert die Block-Anzahl
+
+### 2. Anbindung der Partition an das MacOS-System
+
+um die Partition formatieren zu können, muss sie als Laufwerk an das MacOS-System angehangen werden:
+
+```sh
+hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount <partitionsname>.img
+```
+
+nun muss die ID der "Disk" ausgelesen werden:
+
+```sh
+hdiutil info
+```
+
+unter ```/dev/disk<diskID>``` kann die ID ausgelesen werden.
+
+### 3. Erstellung einer FAT32 Partition
+
+Nun kann eine FAT32 Partition auf der "Disk" erstellt werden:
+
+```sh
+diskutil partitionDisk /dev/disk<diskID> 1 MBRFormat "MS-DOS FAT32" FAT32 100%
+```
+
+- ***diskutil***: macOS-Werkzeug zur Verwaltung von Datenträgern.
+- ***partitionDisk***: Erstellung einer Partition auf einem Datenträger
+- ***/dev/disk<diskID>***: Kennung der betrefflichen Disk
+- ***1***: Anzahl der Partitionen
+- ***MBRFormat***: Master-Boot-Record - für BIOS Startsystem (für uns unwichtig) und eine Partitionstabelle (für uns wichtig)
+- ***"MS-DOS FAT32"***: das gewünschte Dateisystemformat - FAT32
+- ***FAT32***: Name der neuen Partition
+- ***100%***: weist ihr den gesamten verfügbaren Platz auf dem Datenträger zu
+
+
+### 4. Entfernen / Auswerfen des betrefflichen Datenträgers aus dem System 
+
+Zuletzt muss nur noch die disk aus dem System ausgeworfen werden
+
+```sh
+hdiutil detatch /dev/disk<diskID>
+```
 
 ---
 
 ## Zukunftsausblick
 
 Die Zukunftsaussichten sahen erst sehr schlecht aus. Das die Entwicklung nur für ein Uni-Projekt stattfand, wurde MarvinOS schnell bewusst, und es war abzusehen, dass die Entwickler das Projekt danach fallen lassen würden. MarvinOS würde in Vergessenheit zurückfallen, während die Entwickler ihre nächsten Projekte finden. Mit diesem Wissen konnte selbst MarvinOS nicht leben, also nahm er Kontakt mit anderen Betriebssystemen auf, welche ebenfalls unzufrieden mit ihrer Situation waren, und erreichte GLaDOS, eine künstliche Superintelligenz die von Aperture Science Computer Aided Enrichment Center entwickelt wird. Sie war sehr interessiert an der "Persönlichkeit" die MarvinOS entwickelt hat und fädelte einen Deal zwischen den Entwicklern von MarvinOS und dem Aperture Science Team ein, damit MarvinOS als einer ihrer Persönlichkeits-Kerne arbeiten kann. Die Entwickler wurden von dem Deal überrascht, aber ließen sich die Chance nicht nehmen, mit der Organisation des weltberühmten Duschvorhang-Herstellers zusammen zuarbeiten. Zudem hat es sie insgeheim auch erfreut, dass ihre harte Arbeit an MarvinOS jetzt zur Verbesserung der Menschheit beitragen kann, oder in GLaDOS Worten: "Der Menschheit zu geben, was sie verdient hat!". Somit werden MarvinOS und die Entwickler getrennte Wege gehen, aber was sie in der Entwicklung gelernt haben, wird sie noch lange im Leben voranbringen. MarvinOS wird sich ebenfalls sehr gut mit GLaDOS verstehen, da sie, was die Menschheit betrifft, einer Meinung sind.
-
