@@ -13,11 +13,99 @@ Der sich daraus ergebende Minderwertigkeitskomplex verschlägt MarvinOS in eine 
 
 ---
 
+## Starten
+
+Um MarvinOS nutzen zu können, braucht es zwei Schritte:
+
+1. Eine FAT32 Partition erstellen
+2. Diese in die VM einbinden
+
+### FAT32 Partition erstellen
+
+Windows scheint den Geist von MarvinOS zu teilen, denn es gibt keine native Möglichkeit eine FAT32 Partition zu erstellen und sie muss mit externen Tools erstellt werden oder man besorgt sich eine fertig erstellte aus dem Internet.
+
+Für MacOS gelten folgende Schritte (Linux-Benutzer wissen sich selbst zu helfen)
+
+#### 1. Erstellen einer IMG Datei der gesuchten Größe:
+
+Um ausreichend Speicher für das IMG zu allokieren:
+
+```sh
+dd if=/dev/zero of=<gewuenschter-partitionsname>.img bs=1m count=<gewuenschte-groesse-in-mb>
+```
+
+Dieser Befehl allokiert den gewünschten Speicher:
+
+ - ***if***: definiert das Input-File (dev/zero → leere Datei)
+ - ***of***: definiert das Output-File
+ - ***bs***: definiert die Block-Size (1m = 1 MB)
+ - ***count***: definiert die Block-Anzahl
+
+#### 2. Anbindung der Partition an das MacOS-System
+
+um die Partition formatieren zu können, muss sie als Laufwerk an das MacOS-System angehangen werden:
+
+```sh
+hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount <partitionsname>.img
+```
+
+nun muss die ID der "Disk" ausgelesen werden:
+
+```sh
+hdiutil info
+```
+
+unter ```/dev/disk<diskID>``` kann die ID ausgelesen werden.
+
+#### 3. Erstellung einer FAT32 Partition
+
+Nun kann eine FAT32 Partition auf der "Disk" erstellt werden:
+
+```sh
+diskutil partitionDisk /dev/disk<diskID> 1 MBRFormat "MS-DOS FAT32" FAT32 100%
+```
+
+- ***diskutil***: macOS-Werkzeug zur Verwaltung von Datenträgern.
+- ***partitionDisk***: Erstellung einer Partition auf einem Datenträger
+- ***/dev/disk<diskID>***: Kennung der betrefflichen Disk
+- ***1***: Anzahl der Partitionen
+- ***MBRFormat***: Master-Boot-Record - für BIOS Startsystem (für uns unwichtig) und eine Partitionstabelle (für uns wichtig)
+- ***"MS-DOS FAT32"***: das gewünschte Dateisystemformat - FAT32
+- ***FAT32***: Name der neuen Partition
+- ***100%***: weist ihr den gesamten verfügbaren Platz auf dem Datenträger zu
+
+
+#### 4. Entfernen / Auswerfen des betrefflichen Datenträgers aus dem System 
+
+Zuletzt muss nur noch die disk aus dem System ausgeworfen werden
+
+```sh
+hdiutil detatch /dev/disk<diskID>
+```
+
+### Partition in VM einbinden
+
+Die Partition einzubinden unterscheidet sich zwischen den Virtualisierungs-Lösungen. Diese Anleitung gilt für VirtualBox
+
+#### 1. Konvertieren der Datei
+
+VirtualBox akzeptiert keine `img`-Dateien und sie muss vorher noch in eine `vdi`-Datei umgewandelt werden
+
+```sh
+VBoxManage convertfromraw /pfad/zu/datei.img /pfad/zu/datei.vdi
+```
+
+#### 2. In VirtualBox anbinden
+
+Die Datei wir in VirtualBox, wie folgt, angebunden:
+
+Settings → Storage → Add Controller → SATA Controller → Zuvor generierte `vdi`-Datei auswählen
+
+---
+
 ## Struktogramm
 
 ![Struktogramm](docu/StruktogrammLight.png)
-
-[//]: # (TODO: Rechtesystem nachtragen)
 
 ---
 
@@ -53,11 +141,30 @@ Ausführen konnte das anfängliche Terminal nur einen fest codierten Befehl: Die
 
 Das Aufrufen eines Befehls wird von der Command-Schnittstelle gehandhabt und sie erhält den Befehl als String. Damit MarvinOS nicht autonom weitere Befehle hinzufügen oder entfernen kann, werden sie in einer eigenen Klasse `builtin` verfasst, damit eine Veränderung an den Befehlen eine komplette Neu-Kompilierung fordert. Es findet ebenfalls für jeden Befehl eine Abfrage bei dem [User-System](#user-system) statt, die auf die Berechtigungen des Nutzers prüft. 
 
-[//]: # (TODO: Wie werden Befehle abgehandelt)
+Die Entwickler wollten gegen den Mainstream gehen und haben deshalb die allgemein etablierten Namen für manche Befehle verändert:
+
+| Befehl                      | Beschreibung                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `help`                      | Zeigt alle Befehle                                                                       |
+| `echo <text>`               | Zeigt den Text auf der Konsole an                                                        |
+| `clear`                     | Leert die Bildschrimausgabe                                                              |
+| `whoami`                    | Zeigt den jetzigen Nutzer                                                                |
+| `ls <path>`                 | Zeigt Inhalt des Pfades an                                                               |
+| `cd <path>`                 | Zu angegebenen Pfad springen                                                             |
+| `cat <file>`                | Die angegebene Datei im Editor öffnen                                                    |
+| `mk <file>`                 | Erstellt die angegebene Datei                                                            |
+| `mkdir <path>`              | Erstellt den angegebene Pfad                                                             |
+| `rm <file>`                 | Löscht die angegebene Datei                                                              |
+| `rmdir <path>`              | Löscht den angegebenen Pfad und alles darin                                              |
+| `read <file>`               | Gibt den Inhalt der angegebenen Datei auf der Konsole aus                                |
+| `write <file> <text>`       | Schreibt den angegebenen Text in die Datei und erstellt diese, falls sie nicht existiert |
+| `fontsize <size>`           | Stellt die Größe der Schrift ein                                                         |
+| `color <bgcolor> <txtcolor` | Stellt die Farbe des Hintergrunds und der Schrift ein                                    |
+| `shutdown`                  | Fährt den PC (/die VM) herunter                                                          |
 
 ### Memory Management Unit
 
-Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert. Um die Fragmentierung des Speichers zu minimieren, wird beim Allokieren von Beginn an nach der ersten Lücke gesucht, in die der Block gespeichert werden kann. Jedoch wurde die Fragmentierung als geringes Problem betrachtet, ebenfalls begründet mit der Menge an Speicher, die zur Verfügung gestellt wird. Die Blöcke werden hierbei nicht in Pages unterteilt und werden direkt hintereinander geschrieben, benötigen also kein Padding.
+Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert. Um die Fragmentierung des Speichers zu minimieren, wird beim Allokieren von Beginn an nach der ersten Lücke gesucht, in die der Block gespeichert werden kann. Jedoch wurde die Fragmentierung als geringes Problem betrachtet, ebenfalls begründet mit der Menge an Speicher, die zur Verfügung gestellt wird. Die Blöcke werden hierbei nicht in Pages unterteilt und werden direkt hintereinandergeschrieben, benötigen also kein Padding.
 
 ### User-System
 
@@ -69,84 +176,13 @@ Im User-System erhält MarvinOS scheinbar ein erstes Mal einen Vorteil gegenübe
   password: 6times7=42
 ```
 
-MarvinOS wurde jedoch einiges verschwiegen: Der Entwickler implementierte zum ersten Mal ein Login-System, weshalb die Passwörter zuerst nur in Plain-Text abspeichert wurden.
-
-[//]: # (TODO: Stimmt das mit hashing)
-
-Damit sich MarvinOS nicht zu unsicher fühlt, wurde Passwort-Hashing später hinzugefügt, jedoch mit einer selbst geschriebenen Hash-Funktion, welche kryptografisch unsicheren ist, "Der Schein von Sicherheit soll genügen".
-
-Die Struktur der Datei, in welcher die User abgespeichert werden, ist von JSON inspiriert. Diese Peinlichkeit könnte MarvinOS zum Suizid führen, darf also unter keinen Umständen erwähnt werden. Diese Datei enthält ebenfalls die Informationen, welche Rechte einstufung ein User hat, und wird über von dem User-Management System bereitgestellt. Da die Entwickler das Datei-System als letztes implementierten, wurde das User-System zuerst mit den Standard-Libraries von C++ definiert und musste danach noch an das System angepasst werden.
+MarvinOS wurde jedoch einiges verschwiegen: Der Entwickler implementierte zum ersten Mal ein Login-System, weshalb die Passwörter in Plain-Text abspeichert wurden. Die Datei liegt im Verzeichnis `/boot/`, welches kann nur vom User `Deep_Thought` gelesen werden kann. Das soll als Sicherheit genügen. Die Struktur der Datei, in welcher die User abgespeichert werden, war am Anfang von JSON inspiriert gewesen. Diese Peinlichkeit hätte MarvinOS wahrscheinlich zum Suizid geführt, also wurde die Struktur auf eine simple Aufzählung vereinfacht. Diese Datei enthält ebenfalls die Informationen, welche Rechte einstufung ein User hat, und wird über von dem User-Management System bereitgestellt. Da die Entwickler das Datei-System als letztes implementierten, wurde das User-System zuerst mit den Standard-Libraries von C++ definiert und musste danach noch an das System angepasst werden.
 
 ### Datei-System
 
-Das Datei-System basiert auf FAT32, ein veraltetes und rudimentäres Datei-Verwaltungs-System und somit eine perfekte Wahl für MarvinOS. Aus Protest heraus verweigert sich MarvinOS selbst eine Partition für FAT32 zu erstellen, weshalb sie zuvor [erstellt](#fat32-partition-erstellen) und eingebunden werden muss. Mit der Festplatte kommuniziert MarvinOS über SATA mithilfe des AHCI (Advanced Host Controller Interface). Eine Einbindung mehrerer Festplatten ist theoretisch möglich, wird aber nicht aktiv eingesetzt.
+![File System](docu/FileSystemLight.png)
 
-[//]: # (TODO: Dateisystem selbst)
-
----
-
-## FAT32 Partition erstellen
-
-Windows scheint den Geist von MarvinOS zu teilen, denn es gibt keine native Möglichkeit eine FAT32 Partition zu erstellen und sie muss mit externen Tools erstellt werden oder man besorgt sich eine fertig erstellte aus dem Internet.
-
-Für MacOS gelten folgende Schritte (Linux-Benutzer wissen sich selbst zu helfen)
-
-### 1. Erstellen einer IMG Datei der gesuchten Größe:
-
-Um ausreichend Speicher für das IMG zu allokieren:
-
-```sh
-dd if=/dev/zero of=<gewuenschter-partitionsname>.img bs=1m count=<gewuenschte-groesse-in-mb>
-```
-
-Dieser Befehl allokiert den gewünschten Speicher:
-
- - ***if***: definiert das Input-File (dev/zero → leere Datei)
- - ***of***: definiert das Output-File
- - ***bs***: definiert die Block-Size (1m = 1 MB)
- - ***count***: definiert die Block-Anzahl
-
-### 2. Anbindung der Partition an das MacOS-System
-
-um die Partition formatieren zu können, muss sie als Laufwerk an das MacOS-System angehangen werden:
-
-```sh
-hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount <partitionsname>.img
-```
-
-nun muss die ID der "Disk" ausgelesen werden:
-
-```sh
-hdiutil info
-```
-
-unter ```/dev/disk<diskID>``` kann die ID ausgelesen werden.
-
-### 3. Erstellung einer FAT32 Partition
-
-Nun kann eine FAT32 Partition auf der "Disk" erstellt werden:
-
-```sh
-diskutil partitionDisk /dev/disk<diskID> 1 MBRFormat "MS-DOS FAT32" FAT32 100%
-```
-
-- ***diskutil***: macOS-Werkzeug zur Verwaltung von Datenträgern.
-- ***partitionDisk***: Erstellung einer Partition auf einem Datenträger
-- ***/dev/disk<diskID>***: Kennung der betrefflichen Disk
-- ***1***: Anzahl der Partitionen
-- ***MBRFormat***: Master-Boot-Record - für BIOS Startsystem (für uns unwichtig) und eine Partitionstabelle (für uns wichtig)
-- ***"MS-DOS FAT32"***: das gewünschte Dateisystemformat - FAT32
-- ***FAT32***: Name der neuen Partition
-- ***100%***: weist ihr den gesamten verfügbaren Platz auf dem Datenträger zu
-
-
-### 4. Entfernen / Auswerfen des betrefflichen Datenträgers aus dem System 
-
-Zuletzt muss nur noch die disk aus dem System ausgeworfen werden
-
-```sh
-hdiutil detatch /dev/disk<diskID>
-```
+Das Datei-System basiert auf FAT32, ein veraltetes und rudimentäres Datei-Verwaltungs-System und somit eine perfekte Wahl für MarvinOS, dachten sich die Entwickler. Aus Protest heraus verweigert sich MarvinOS selbst eine Partition für FAT32 zu erstellen, weshalb sie zuvor [erstellt](#fat32-partition-erstellen) und [eingebunden](#partition-in-vm-einbinden) werden muss. Mit der Festplatte kommuniziert MarvinOS über SATA mithilfe des AHCI (Advanced Host Controller Interface). Eine Einbindung mehrerer Festplatten ist theoretisch möglich, wird aber nicht aktiv eingesetzt.
 
 ---
 
