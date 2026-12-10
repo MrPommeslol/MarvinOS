@@ -1,0 +1,23 @@
+highest_uid: 4
+
+all_user:
+{
+    {
+        u_name: Deep_Thought
+        u_password: 7776631893841886927
+        u_auth: 0
+        u_id: 1
+    }
+    {
+        u_name: Leon
+        u_password: 1914840028711674996
+        u_auth: 3
+        u_id: 2
+    }
+    {
+        u_name: Emil
+        u_password: 15703061702301297716
+        u_auth: 2
+        u_id: 3
+    }
+}
