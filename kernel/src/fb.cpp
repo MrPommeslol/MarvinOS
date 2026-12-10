@@ -93,3 +93,28 @@ void fb_scroll_up(uint64_t pixels, uint32_t bg)
 
     fb_fill_rect(0, fb_h - pixels, fb_w, pixels, bg);
 }
+
+uint64_t fb_buffer_size(void)
+{
+    return fb_h * fb_pixels_per_row * sizeof(uint32_t);
+}
+
+void fb_save(uint32_t *dest)
+{
+    if (fb_address == NULL) { return; }
+    uint64_t count = fb_h * fb_pixels_per_row;
+    for (uint64_t i = 0; i < count; i++)
+    {
+        dest[i] = fb_address[i];
+    }
+}
+
+void fb_restore(const uint32_t *src)
+{
+    if (fb_address == NULL) { return; }
+    uint64_t count = fb_h * fb_pixels_per_row;
+    for (uint64_t i = 0; i < count; i++)
+    {
+        fb_address[i] = src[i];
+    }
+}

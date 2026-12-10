@@ -62,3 +62,6 @@ class ahci_device_manager {
         int get_number_of_ahci_devices();
         ahci_handler *get_ahci_handler_by_id (int id);
 };
+
+// Globaler Zugriff auf den Device-Manager (definiert in main.cpp)
+extern ahci_device_manager *g_ahci_manager;

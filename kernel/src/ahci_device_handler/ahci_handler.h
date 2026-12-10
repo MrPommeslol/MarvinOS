@@ -255,7 +255,7 @@ typedef struct _ahci_command_table
 class ahci_handler {
     private:
         ahci_port *ports[32];
-        int number_of_ahci_ports;
+        int number_of_ahci_ports = 0;
 
         ahci_command_header command_list[MAX_PORTS_PER_AHCI_DEVICE];
         ahci_command_table command_table[MAX_PORTS_PER_AHCI_DEVICE];

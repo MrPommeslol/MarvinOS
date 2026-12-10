@@ -42,6 +42,10 @@ InputLine input_get(void)
         {
             continue;
         }
+        else if ((unsigned char)c < 32) //Sonderzeichen (ESC und F1) ignorieren und nicht ins Terminal schreiben
+        {
+            continue;
+        }
         else
         {
             if (len >= INPUT_MAX - 2) continue; // Platz für \n und \0 lassen

@@ -13,3 +13,6 @@ uint64_t fb_width(void);
 uint64_t fb_height(void);
 
 void fb_scroll_up(uint64_t pixels, uint32_t bg);
+uint64_t fb_buffer_size(void);
+void fb_save(uint32_t *dest);
+void fb_restore(const uint32_t *src);

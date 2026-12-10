@@ -17,12 +17,12 @@ int ahci_find_empty_command_slot(volatile ahci_port *port)
 }
 
 void ahci_handler::ahci_port_configure(volatile ahci_port *port, int port_no) {
-    tprintf("configuring port %i: \n", port_no);
+    kprintf("configuring port %d: \n", port_no);
 
     port->command_and_status &= ~0x0001; // ST (Start)
     port->command_and_status &= ~0x0010; // FRE (FIS Receive)
 
-    tprintf(" -> waiting for idle...\n");
+    kprintf(" -> waiting for idle...\n");
     while (port->command_and_status & 0x4000 || port->command_and_status & 0x8000); // Wait to Idle
 
     // Clearing Buffer for port
@@ -45,13 +45,13 @@ void ahci_handler::ahci_port_configure(volatile ahci_port *port, int port_no) {
     command_list[port_no].command_fis_length = 5;
     command_list[port_no].physical_region_descriptor_table_length = 1;
 
-    tprintf(" -> waiting for AHCI device to finish reading data...\n");
+    kprintf(" -> waiting for AHCI device to finish reading data...\n");
     while (port->command_and_status & 0x8000);
 
     port->command_and_status |= 0x0010; // FRE start
     port->command_and_status |= 0x0001; // ST start
 
-    tprintf("port configured!\n");
+    kprintf("port configured!\n");
 }
 
 void ahci_handler::ahci_init(pci_device_address address) {
@@ -74,11 +74,11 @@ void ahci_handler::ahci_init(pci_device_address address) {
         return;
     }
     hba->global_host_control |= 1u << 31;
-    tprintf("AHCI Version: %x.%x\n", hba->version >> 16, hba->version & 0xFFFF);
+    kprintf("AHCI Version: %x.%x\n", hba->version >> 16, hba->version & 0xFFFF);
 
     // Scanning all 32 ports for hard drive
     uint32_t implemented_ports = hba->port_implemented;
-    tprintf("AHCI implemented ports: 0x%x\n", implemented_ports);
+    kprintf("AHCI implemented ports: 0x%x\n", implemented_ports);
     for (int i = 0; i < 32; i++) {
         bool is_port_i_implemented = implemented_ports & (1u << i);
 
@@ -88,9 +88,9 @@ void ahci_handler::ahci_init(pci_device_address address) {
 
             if (det == 3){
                 if (port->signature == SATA_SIGNATURE) {
-                    tprintf("SATA-Festplatte an Port %d gefunden!\n", i);
+                    kprintf("SATA-Festplatte an Port %d gefunden!\n", i);
                     ahci_port_configure(port, i);
-                    tprintf("Port %d erfolgreich konfiguriert!\n", i);
+                    kprintf("Port %d erfolgreich konfiguriert!\n", i);
 
                     // Register the drive globally for the FAT32 driver
                     ports[number_of_ahci_ports] = port;
@@ -131,7 +131,6 @@ int ahci_handler::ahci_dma_transfer(
     uint32_t bytes_remaining = number_of_blocks * 512;
     uint8_t *curr_buf = (uint8_t *)buffer;
     int prdt_index = 0;
-    uint64_t buf_phys = mem_management::virtual_to_physical(buffer);
 
     while (bytes_remaining > 0)
     {
@@ -180,17 +179,6 @@ int ahci_handler::ahci_dma_transfer(
 
     __asm__ volatile("mfence" ::: "memory");
 
-    // Debugging
-    uint64_t check_clb = ((uint64_t)port->command_list_base_address_upper << 32) | port->command_list_base_address;
-    uint64_t check_ctba = ((uint64_t)command_header_of_port->command_table_descriptor_base_address_upper << 32)
-        | command_header_of_port->command_table_descriptor_base_address;
-
-    tprintf("AHCI HARDWARE-DEBUG:\n");
-    tprintf("  -> Command List Phys:  0x%x\n", port->command_list_base_address);
-    tprintf("  -> Command List Phys:  0x%x\n", port->command_list_base_address_upper);
-    tprintf("  -> Command Table Phys: 0x%x\n", check_ctba);
-    tprintf("  -> Daten-Puffer Phys:  0x%x\n", buf_phys);
-
     volatile uint32_t spin = 0;
     while ((port->task_file_data & (AHCI_FIS_CMD_FLAG | AHCI_PORT_FB_OFFSET)))
     {
@@ -238,4 +226,8 @@ int ahci_handler::ahci_read (int port_no, uint64_t block_address, uint32_t numbe
 
 int ahci_handler::ahci_write  (int port_no, uint64_t block_address, uint32_t number_of_blocks, uint8_t* origin) {
     return ahci_dma_transfer(port_no, block_address, number_of_blocks, origin, 1);
+}
+
+int ahci_handler::get_number_of_ahci_ports () {
+    return number_of_ahci_ports;
 }

@@ -3,9 +3,9 @@
 #include "console.h"
 #include "fb.h"
 #include "input.h"
+#include "memory_management/memory_management.h"
 
 #define FONT_SIZE 8
-#define PREFIX_LEN 2 // "> "
 
 static uint64_t scale    = 1;
 static uint64_t char_px  = 8;   // Größe einer Zelle in Pixeln (FONT_SIZE * scale)
@@ -19,7 +19,6 @@ static uint64_t rows     = 0;   // Zeilen auf dem Bildschirm
 
 static uint64_t cursor_col = 0;
 static uint64_t cursor_row = 0;
-static uint64_t wrap_depth = 0; // wie oft ist der aktuelle Abschnitt umgebrochen
 
 static uint32_t fg_color = 0xFFFFFF;
 static uint32_t bg_color = 0x000000;
@@ -42,15 +41,9 @@ static void draw_cursor(uint32_t color)
 static void cursor_show(void) { draw_cursor(fg_color); }
 static void cursor_hide(void) { draw_cursor(bg_color); }
 
-static void draw_prefix(int wrapped)
+static void new_line(void)
 {
-    draw_cell(wrapped ? ' ' : '>', 0, cursor_row);
-    draw_cell(' ', 1, cursor_row);
-    cursor_col = PREFIX_LEN;
-}
-
-static void new_line(int wrapped)
-{
+    cursor_col = 0;
     cursor_row++;
 
     if (cursor_row >= rows)
@@ -60,50 +53,43 @@ static void new_line(int wrapped)
         fb_fill_rect(0, margin + (rows - 1) * line_px, fb_width(), line_px, bg_color);   // letzte Zeile
         cursor_row = rows - 1;
     }
-
-    if (wrapped)
-    {
-        wrap_depth++;      // gleicher Abschnitt, nur umgebrochen
-    }
-    else
-    {
-        wrap_depth = 0;    // echter neuer Abschnitt
-    }
-
-    draw_prefix(wrapped);
 }
 
 static void backspace(void)
 {
-    if (cursor_col > PREFIX_LEN)
+    if (cursor_col > 0)
     {
-        // normaler Fall: einfach eins nach links
         cursor_col--;
     }
-    else if (wrap_depth > 0 && cursor_row > 0)
+    else if (cursor_row > 0)
     {
-        // Anfang einer umgebrochenen Zeile: zurück ans Ende der Zeile darüber
         cursor_row--;
-        wrap_depth--;
         cursor_col = cols - 1;
     }
     else
     {
-        return;   // Anfang des Abschnitts erreicht, "> " wird nicht gelöscht
+        return;
     }
 
-    draw_cell(' ', cursor_col, cursor_row);   // Feld leer malen
+    draw_cell(' ', cursor_col, cursor_row);
 }
 
 // ---------- Öffentliche Funktionen ----------
+
+static void update_layout(void)
+{
+    char_px      = FONT_SIZE * scale;
+    line_spacing = 2 * scale;
+    line_px      = char_px + line_spacing;
+    cols = (fb_width()  - 2 * margin) / char_px;
+    rows = (fb_height() - 2 * margin) / line_px;
+}
 
 void console_init(uint32_t fg, uint32_t bg, uint64_t s, uint64_t m)
 {
     fg_color = fg;
     bg_color = bg;
     scale    = s;
-    char_px  = FONT_SIZE * scale;
-    line_px  = char_px + line_spacing;
     margin   = m;
 
     if (2 * margin >= fb_width() || 2 * margin >= fb_height())
@@ -111,18 +97,43 @@ void console_init(uint32_t fg, uint32_t bg, uint64_t s, uint64_t m)
         margin = 0;
     }
 
-    cols = (fb_width()  - 2 * margin) / char_px;
-    rows = (fb_height() - 2 * margin) / line_px;
-
+    update_layout();
     console_clear();
+}
+
+#define CONSOLE_MIN_COLS 20
+#define CONSOLE_MIN_ROWS 5
+
+uint64_t console_max_scale(void)
+{
+    uint64_t s = 1;
+    while ((fb_width()  - 2 * margin) / (FONT_SIZE * (s + 1)) >= CONSOLE_MIN_COLS &&
+           (fb_height() - 2 * margin) / (FONT_SIZE * (s + 1) + 2 * (s + 1)) >= CONSOLE_MIN_ROWS)
+    {
+        s++;
+    }
+    return s;
+}
+
+uint64_t console_get_scale(void)
+{
+    return scale;
+}
+
+bool console_set_scale(uint64_t s)
+{
+    if (s < 1 || s > console_max_scale()) return false;
+    scale = s;
+    update_layout();
+    console_clear();
+    return true;
 }
 
 void console_clear(void)
 {
     fb_clear(bg_color);
     cursor_row = 0;
-    wrap_depth = 0;
-    draw_prefix(0);
+    cursor_col = 0;
     cursor_show();
 }
 
@@ -132,7 +143,7 @@ void console_putc(char c)
 
     if (c == '\n')
     {
-        new_line(0);
+        new_line();
     }
     else if (c == '\b')
     {
@@ -144,7 +155,7 @@ void console_putc(char c)
         cursor_col++;
         if (cursor_col >= cols)
         {
-            new_line(1);   // Zeile voll -> umbrechen
+            new_line();
         }
     }
 
@@ -158,6 +169,48 @@ void console_puts(const char *s)
         console_putc(*s);
         s++;
     }
+}
+
+
+// ---------- Bildschirm sichern und wiederherstellen ----------
+
+static uint32_t *saved_screen = nullptr;
+static uint64_t  saved_col = 0;
+static uint64_t  saved_row = 0;
+
+bool console_save(void)
+{
+    if (!saved_screen)
+    {
+        saved_screen = (uint32_t *)mem_management::malloc(fb_buffer_size());
+        if (!saved_screen) return false;
+    }
+    cursor_hide();
+    fb_save(saved_screen);
+    cursor_show();
+    saved_col = cursor_col;
+    saved_row = cursor_row;
+    return true;
+}
+
+void console_restore(void)
+{
+    if (!saved_screen)
+    {
+        console_clear();
+        return;
+    }
+    fb_restore(saved_screen);
+    cursor_col = saved_col;
+    cursor_row = saved_row;
+    cursor_show();
+}
+
+void console_set_colors(uint32_t fg, uint32_t bg)
+{
+    fg_color = fg;
+    bg_color = bg;
+    console_clear();
 }
 
 static char shown[INPUT_MAX];

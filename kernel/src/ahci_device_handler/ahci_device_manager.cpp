@@ -75,7 +75,7 @@ void ahci_device_manager::find_all_ahci_devices() {
             if (number_of_ahci_storages >= MAX_AHCI_DEVICES)
                 break;
 
-            tprintf("AHCI-Storage found at Bus %u // DeviceID %u\n", bus, device);
+            kprintf("AHCI-Storage found at Bus %u // DeviceID %u\n", bus, device);
             managed_ahci_devices[number_of_ahci_storages] = create_new_ahci_handler_from_id(get_pci_device_address(device_info));
             number_of_ahci_storages++;
         }

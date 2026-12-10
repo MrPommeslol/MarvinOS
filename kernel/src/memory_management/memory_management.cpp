@@ -255,6 +255,7 @@ void *memory_management::malloc (uint64_t requested_block_size) {
         mark_block_as_allocated (found_block, requested_block_size);
         return physical_to_virtual(found_block);
     }
+    return nullptr;
 }
 
 void memory_management::free (void *destination, uint64_t size) {

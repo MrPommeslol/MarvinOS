@@ -12,6 +12,8 @@
 
 #include "ahci_device_handler/ahci_device_manager.h"
 #include "memory_management/memory_management.h"
+#include "fs/fat32.h"
+#include "shell/shell.h"
 
 #include <new>
 // Set the base revision to 6, this is recommended as this is the latest
@@ -100,6 +102,9 @@ void hcf() {
 
 }
 
+//AHCI Device Manager von Außerhalb zugänglich machen
+ahci_device_manager *g_ahci_manager = nullptr;
+
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
@@ -151,11 +156,22 @@ extern "C" void kmain() {
     if (!pointer) kprintf("Memeory for MMU could not be found!\n");
     mem_management::generate_memory_management_unit(pointer);
 
-    //Polling
     input_init();
     void *ptr = mem_management::malloc(sizeof(ahci_device_manager));
-    ahci_device_manager *device_manager = ::new (ptr) ahci_device_manager();
+    g_ahci_manager = ::new (ptr) ahci_device_manager();
 
+    //FAT32-Partition suchen und mounten
+    if (!fat32_mount_first_drive())
+    {
+        kprintf("Keine FAT32-Partition gefunden!\n");
+        tprintf("Keine FAT32-Partition gefunden!\n");
+    }
+
+    //Wilkommen Nachricht und Shell initiallisieren
+    tprintf("Welcome to MarvinOS\n\n");
+    shell_print_prompt();
+
+    //Polling
     while (1)
     {
         InputLine line = input_get();
@@ -163,6 +179,7 @@ extern "C" void kmain() {
         if (input_is_finished(line))
         {
             command_execute(line.text);
+            shell_print_prompt();
         }
     }
 
