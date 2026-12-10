@@ -80,37 +80,26 @@ void strcat(char *dest, const char *src){
     
 }
 
-class String
-{
-  
-  public:
-    String(unsigned int size = 0) : txt(new char[size + 1]) {
-      txt[0] = '\0';
-    }
+
+String::String(unsigned int size) : txt(new char[size + 1]) {
+  txt[0] = '\0';
+}
+
+String::String(const String &orig) : txt(new char[strlen(orig.txt) + 1]) {
+  strcpy(txt, orig.txt);
+}
+
+String::String(const char *str) : txt(new char[strlen(str) + 1]) {
+  strcpy(txt, str);
+}
+
+String::~String() {
+  delete [] txt;
+}
+
     
-    String(const String &orig) : txt(new char[strlen(orig.txt) + 1]) {
-      strcpy(txt, orig.txt);
-    }
-  
-    String(const char *str) : txt(new char[strlen(str) + 1]) {
-      strcpy(txt, str);
-    }
-    
-    ~String() {
-      delete [] txt;
-    }
-    
-    String operator+(const String &b) const;
-    bool operator==(const String &b) const;
-    bool operator<(const String &b) const;
-    bool operator!() const;
-    String &operator=(const String &b);
-    String &operator+=(const String &b);
-    char *get_char_ptr();
-    
-  private:
-    char *txt;
-};
+
+
 
 String String::operator+(const String &b) const
 {
