@@ -14,6 +14,7 @@
 #include "memory_management/memory_management.h"
 #include "fs/fat32.h"
 #include "shell/shell.h"
+#include "fs/fs_init.h"
 
 #include <new>
 // Set the base revision to 6, this is recommended as this is the latest
@@ -165,6 +166,10 @@ extern "C" void kmain() {
     {
         kprintf("Keine FAT32-Partition gefunden!\n");
         tprintf("Keine FAT32-Partition gefunden!\n");
+    }
+    else
+    {
+        fs_init();
     }
 
     //Wilkommen Nachricht und Shell initiallisieren
