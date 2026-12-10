@@ -7,10 +7,11 @@
 #include "../memory_management/memory_management.h"
 #include "../memory.hpp"
 #include "../kprintf.h"
+#include "../usersystem/rights.h"
 
 fat32_fs *g_root_fs = nullptr;
 
-//-----------------------Bootsektor lesen und mounten
+//Bootsektor lesen und mounten
 
 bool fat32_mount(fat32_fs *fs, ahci_handler *handler, int port, uint64_t partition_start) {
     fs->dev = { handler, port, partition_start };
@@ -19,9 +20,9 @@ bool fat32_mount(fat32_fs *fs, ahci_handler *handler, int port, uint64_t partiti
     if (!block_read(&fs->dev, 0, 1, sector)) return false;
 
     fat32_bpb *bpb = (fat32_bpb *)sector;
-    if (sector[510] != 0x55 || sector[511] != 0xAA)      return false; // kein Bootsektor
-    if (bpb->bytes_per_sector != 512)                   return false; // nur 512 unterstützt
-    if (bpb->fat_size_16 != 0 || bpb->fat_size_32 == 0) return false; // kein FAT32
+    if (sector[510] != 0x55 || sector[511] != 0xAA)      return false; //kein Bootsektor
+    if (bpb->bytes_per_sector != 512)                   return false; //nur 512 unterstützt
+    if (bpb->fat_size_16 != 0 || bpb->fat_size_32 == 0) return false; //kein FAT32
     if (bpb->sectors_per_cluster == 0)                  return false;
 
     fs->sectors_per_cluster = bpb->sectors_per_cluster;
@@ -44,12 +45,10 @@ bool fat32_mount(fat32_fs *fs, ahci_handler *handler, int port, uint64_t partiti
     return true;
 }
 
-// Cluster 2 ist der erste Cluster im Datenbereich
 uint32_t fat32_cluster_to_lba(fat32_fs *fs, uint32_t cluster) {
     return fs->data_start + (cluster - 2) * fs->sectors_per_cluster;
 }
 
-// Geht alle Controller und Platten durch und mountet die erste FAT32-Partition
 bool fat32_mount_first_drive() {
     if (!g_ahci_manager) return false;
 
@@ -58,9 +57,9 @@ bool fat32_mount_first_drive() {
         if (!handler) continue;
 
         for (int p = 0; p < handler->get_number_of_ahci_ports(); p++) {
-            block_device disk = { handler, p, 0 };          // ganze Platte, ab Sektor 0
+            block_device disk = { handler, p, 0 }; //ganze Platte, ab Sektor 0
             int64_t start = mbr_find_fat32(&disk);
-            if (start < 0) continue;                        // keine FAT32-Partition
+            if (start < 0) continue; //keine FAT32-Partition
 
             fat32_fs *fs = (fat32_fs *)mem_management::malloc(sizeof(fat32_fs));
             if (!fs) return false;
@@ -76,17 +75,17 @@ bool fat32_mount_first_drive() {
 }
 
 
-//--------------------FAT-Tabelle lesen
+//FAT-Tabelle lesen
 
 static uint8_t  fat_cache[512];
-static uint32_t fat_cache_sector = 0xFFFFFFFF;   // welcher FAT-Sektor gerade im Cache liegt
+static uint32_t fat_cache_sector = 0xFFFFFFFF; //welcher FAT-Sektor gerade im Cache liegt
 
 uint32_t fat32_next_cluster(fat32_fs *fs, uint32_t cluster) {
-    uint32_t byte_pos = cluster * 4;                 // jeder Eintrag ist 4 Byte groß
+    uint32_t byte_pos = cluster * 4; //jeder Eintrag ist 4 Byte groß
     uint32_t sector   = fs->fat_start + byte_pos / 512;
     uint32_t offset   = byte_pos % 512;
 
-    if (sector != fat_cache_sector) {                // nur nachladen, wenn nötig
+    if (sector != fat_cache_sector) { //nur nachladen, wenn nötig
         if (!block_read(&fs->dev, sector, 1, fat_cache)) return FAT32_EOC;
         fat_cache_sector = sector;
     }
@@ -96,7 +95,7 @@ uint32_t fat32_next_cluster(fat32_fs *fs, uint32_t cluster) {
     return value & FAT32_MASK;
 }
 
-//--------------------------Verzeichnisse, Pfade und Dateien
+//Verzeichnisse, Pfade und Dateien
 
 static char to_upper(char c) {
     return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
@@ -145,11 +144,11 @@ void fat32_walk_dir(fat32_fs *fs, uint32_t dir_cluster, fat32_dir_callback fn, v
         fat32_dirent *entries = (fat32_dirent *)fs->cluster_buffer;
         for (uint32_t i = 0; i < entries_per_cluster; i++) {
             uint8_t first = (uint8_t)entries[i].name[0];
-            if (first == 0x00) return;                         // Ende des Verzeichnisses
-            if (first == 0xE5) continue;                       // gelöschter Eintrag
-            if (entries[i].attr == ATTR_LFN) continue;         // langer Name: vorerst ignorieren
-            if (entries[i].attr & ATTR_VOLUME_ID) continue;    // Datenträgername
-            if (fn(&entries[i], ctx)) return;                  // Callback will abbrechen
+            if (first == 0x00) return; //Ende des Verzeichnisses
+            if (first == 0xE5) continue; //gelöschter Eintrag
+            if (entries[i].attr == ATTR_LFN) continue; //langer Name: vorerst ignorieren
+            if (entries[i].attr & ATTR_VOLUME_ID) continue; //Datenträgername
+            if (fn(&entries[i], ctx)) return; //Callback will abbrechen
         }
     }
 }
@@ -241,20 +240,17 @@ uint32_t fat32_read_file(fat32_fs *fs, const fat32_dirent *file, uint8_t *dest, 
     return done;
 }
 
-// ------------------------------- Nachbearbeiten!!! -----------------------------------
+//Nachbearbeiten!!!
 
-// Datum 01.01.2026 für neue Einträge, solange MarvinOS keine Uhr hat
-// Format: Bits 15-9 Jahr seit 1980, Bits 8-5 Monat, Bits 4-0 Tag
 #define FAT32_DEFAULT_DATE ((46 << 9) | (1 << 5) | 1)
 
-// Wo ein Verzeichniseintrag auf der Platte steht
 struct fat32_entry_pos {
-    uint32_t cluster;   // Cluster des Verzeichnisses, in dem der Eintrag liegt
-    uint32_t index;     // Nummer des Eintrags in diesem Cluster (0, 1, 2, ...)
+    uint32_t cluster; //Cluster des Verzeichnisses, in dem der Eintrag liegt
+    uint32_t index; //Nummer des Eintrags in diesem Cluster (0, 1, 2, ...)
 };
 
 static const uint8_t zero_sector[512] = {0};
-static uint32_t alloc_hint = 2;   // ab hier wird nach freien Clustern gesucht
+static uint32_t alloc_hint = 2; //ab hier wird nach freien Clustern gesucht
 
 const char *fat32_strerror(fat32_result result) {
     switch (result) {
@@ -276,14 +272,12 @@ static uint32_t str_len(const char *s) {
     return n;
 }
 
-// --- FAT-Eintrag schreiben: in ALLE FAT-Kopien, obere 4 Bit bleiben erhalten ---
 static bool fat_set(fat32_fs *fs, uint32_t cluster, uint32_t value) {
     uint32_t byte_pos = cluster * 4;
-    uint32_t rel      = byte_pos / 512;            // Sektor innerhalb der FAT
+    uint32_t rel      = byte_pos / 512; //Sektor innerhalb der FAT
     uint32_t offset   = byte_pos % 512;
-    uint32_t sector   = fs->fat_start + rel;       // Sektor in FAT-Kopie 0
+    uint32_t sector   = fs->fat_start + rel; //Sektor in FAT-Kopie 0
 
-    // fat_cache aus Schritt 4 benutzen, damit er aktuell bleibt
     if (sector != fat_cache_sector) {
         if (!block_read(&fs->dev, sector, 1, fat_cache)) return false;
         fat_cache_sector = sector;
@@ -301,9 +295,6 @@ static bool fat_set(fat32_fs *fs, uint32_t cluster, uint32_t value) {
     return true;
 }
 
-// --- FSInfo als "unbekannt" markieren (einmal vor der ersten Änderung) ---
-// Die FSInfo merkt sich die Anzahl freier Cluster. Statt sie mitzuzählen,
-// setzen wir sie auf 0xFFFFFFFF = "unbekannt". Das ist laut Spezifikation erlaubt.
 static void fsinfo_invalidate(fat32_fs *fs) {
     if (fs->fsinfo_invalidated) return;
     if (fs->fs_info_sector == 0 || fs->fs_info_sector == 0xFFFF) return;
@@ -314,20 +305,19 @@ static void fsinfo_invalidate(fat32_fs *fs) {
     uint32_t sig_start, sig_middle;
     memcpy(&sig_start, sector, 4);
     memcpy(&sig_middle, sector + 484, 4);
-    if (sig_start != 0x41615252 || sig_middle != 0x61417272) return;   // keine gültige FSInfo
+    if (sig_start != 0x41615252 || sig_middle != 0x61417272) return; //keine gültige FSInfo
 
-    memset(sector + 488, 0xFF, 8);   // freie Cluster + nächster freier Cluster = unbekannt
+    memset(sector + 488, 0xFF, 8); //freie Cluster + nächster freier Cluster = unbekannt
     if (block_write(&fs->dev, fs->fs_info_sector, 1, sector))
         fs->fsinfo_invalidated = true;
 }
 
-// --- Freien Cluster suchen, als Ende der Kette markieren, optional mit Nullen füllen ---
 static uint32_t alloc_cluster(fat32_fs *fs, bool zero_fill) {
     for (uint32_t i = 0; i < fs->total_clusters; i++) {
         uint32_t c = 2 + (alloc_hint - 2 + i) % fs->total_clusters;
-        if (fat32_next_cluster(fs, c) != 0) continue;            // 0 = frei
+        if (fat32_next_cluster(fs, c) != 0) continue; //0 = frei
 
-        if (!fat_set(fs, c, 0x0FFFFFFF)) return 0;               // jetzt belegt, Ende der Kette
+        if (!fat_set(fs, c, 0x0FFFFFFF)) return 0; //jetzt belegt, Ende der Kette
         alloc_hint = c + 1;
         if (alloc_hint >= fs->total_clusters + 2) alloc_hint = 2;
 
@@ -338,10 +328,9 @@ static uint32_t alloc_cluster(fat32_fs *fs, bool zero_fill) {
         }
         return c;
     }
-    return 0;   // Platte voll
+    return 0; //Platte voll
 }
 
-// --- Eine ganze Cluster-Kette freigeben ---
 static void free_chain(fat32_fs *fs, uint32_t first) {
     uint32_t c = first;
     while (c >= 2 && c < FAT32_EOC) {
@@ -351,7 +340,6 @@ static void free_chain(fat32_fs *fs, uint32_t first) {
     }
 }
 
-// --- Neuen Verzeichniseintrag im Speicher vorbereiten ---
 static void make_entry(fat32_dirent *e, const char name83[11], uint8_t attr, uint32_t cluster, uint32_t size) {
     memset(e, 0, sizeof(fat32_dirent));
     memcpy(e->name, name83, 11);
@@ -364,7 +352,6 @@ static void make_entry(fat32_dirent *e, const char name83[11], uint8_t attr, uin
     e->size         = size;
 }
 
-// --- Namen in einem Verzeichnis suchen und seine Position merken ---
 static bool dir_lookup(fat32_fs *fs, uint32_t dir, const char name83[11],
                        fat32_dirent *out, fat32_entry_pos *pos) {
     uint32_t per_cluster = fs->cluster_bytes / sizeof(fat32_dirent);
@@ -374,7 +361,7 @@ static bool dir_lookup(fat32_fs *fs, uint32_t dir, const char name83[11],
         fat32_dirent *entries = (fat32_dirent *)fs->cluster_buffer;
         for (uint32_t i = 0; i < per_cluster; i++) {
             uint8_t first = (uint8_t)entries[i].name[0];
-            if (first == 0x00) return false;                              // Ende
+            if (first == 0x00) return false; //Ende
             if (first == 0xE5 || entries[i].attr == ATTR_LFN) continue;
             if (entries[i].attr & ATTR_VOLUME_ID) continue;
             if (memcmp(entries[i].name, name83, 11) == 0) {
@@ -388,7 +375,6 @@ static bool dir_lookup(fat32_fs *fs, uint32_t dir, const char name83[11],
     return false;
 }
 
-// --- Einen Eintrag an seiner Position überschreiben (nur der betroffene Sektor) ---
 static bool dir_write_entry(fat32_fs *fs, const fat32_entry_pos *pos, const fat32_dirent *entry) {
     uint32_t byte_pos = pos->index * sizeof(fat32_dirent);
     uint32_t lba      = fat32_cluster_to_lba(fs, pos->cluster) + byte_pos / 512;
@@ -398,14 +384,12 @@ static bool dir_write_entry(fat32_fs *fs, const fat32_entry_pos *pos, const fat3
     return block_write(&fs->dev, lba, 1, sector);
 }
 
-// --- Eintrag als gelöscht markieren (0xE5), dazugehörige lange Namen ebenfalls ---
 static bool dir_delete_entry(fat32_fs *fs, const fat32_entry_pos *pos) {
     uint32_t lba = fat32_cluster_to_lba(fs, pos->cluster);
     if (!block_read(&fs->dev, lba, fs->sectors_per_cluster, fs->cluster_buffer)) return false;
 
     fat32_dirent *entries = (fat32_dirent *)fs->cluster_buffer;
     entries[pos->index].name[0] = (char)0xE5;
-    // Lange Namen stehen direkt VOR dem kurzen Eintrag
     for (int i = (int)pos->index - 1; i >= 0; i--) {
         if (entries[i].attr != ATTR_LFN || (uint8_t)entries[i].name[0] == 0xE5) break;
         entries[i].name[0] = (char)0xE5;
@@ -413,7 +397,6 @@ static bool dir_delete_entry(fat32_fs *fs, const fat32_entry_pos *pos) {
     return block_write(&fs->dev, lba, fs->sectors_per_cluster, fs->cluster_buffer);
 }
 
-// --- Freien Platz für einen neuen Eintrag finden; ist das Verzeichnis voll, wird es verlängert ---
 static bool dir_find_free_slot(fat32_fs *fs, uint32_t dir, fat32_entry_pos *pos) {
     uint32_t per_cluster = fs->cluster_bytes / sizeof(fat32_dirent);
     uint32_t last = 0;
@@ -433,18 +416,17 @@ static bool dir_find_free_slot(fat32_fs *fs, uint32_t dir, fat32_entry_pos *pos)
     }
     if (last == 0) return false;
 
-    uint32_t extra = alloc_cluster(fs, true);       // neuer, leerer Cluster
+    uint32_t extra = alloc_cluster(fs, true); //neuer, leerer Cluster
     if (extra == 0) return false;
-    if (!fat_set(fs, last, extra)) return false;     // an das Verzeichnis anhängen
+    if (!fat_set(fs, last, extra)) return false; //an das Verzeichnis anhängen
     pos->cluster = extra;
     pos->index   = 0;
     return true;
 }
 
-// --- "/DOCS/NOTE.TXT" -> parent "/DOCS", name "NOTE.TXT" ---
 static bool split_path(const char *path, char *parent, uint32_t parent_size, char *name, uint32_t name_size) {
     int len = (int)str_len(path);
-    while (len > 1 && path[len - 1] == '/') len--;            // abschließende '/' ignorieren
+    while (len > 1 && path[len - 1] == '/') len--; //abschließende '/' ignorieren
 
     int slash = len - 1;
     while (slash >= 0 && path[slash] != '/') slash--;
@@ -454,7 +436,7 @@ static bool split_path(const char *path, char *parent, uint32_t parent_size, cha
     memcpy(name, path + slash + 1, name_len);
     name[name_len] = '\0';
 
-    int parent_len = (slash <= 0) ? slash + 1 : slash;       // "/NAME" -> "/", "NAME" -> ""
+    int parent_len = (slash <= 0) ? slash + 1 : slash; //"/NAME" -> "/", "NAME" -> ""
     if ((uint32_t)parent_len >= parent_size) return false;
     memcpy(parent, path, parent_len);
     parent[parent_len] = '\0';
@@ -465,7 +447,6 @@ static bool is_dot_name(const char *name) {
     return name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'));
 }
 
-// --- Pfad -> Eintrag + Position + Cluster des übergeordneten Verzeichnisses ---
 static fat32_result lookup_path(fat32_fs *fs, const char *path, fat32_dirent *out,
                                 fat32_entry_pos *pos, uint32_t *parent_dir) {
     char parent[256], name[64];
@@ -482,7 +463,6 @@ static fat32_result lookup_path(fat32_fs *fs, const char *path, fat32_dirent *ou
     return FAT32_OK;
 }
 
-// --- Ist der Name ein gültiger kurzer 8.3-Name? (max. 8 Zeichen + Punkt + max. 3 Zeichen) ---
 bool fat32_is_valid_83(const char *name) {
     int base = 0, ext = 0;
     bool dot = false;
@@ -502,7 +482,6 @@ bool fat32_is_valid_83(const char *name) {
     return base > 0 && !(dot && ext == 0);
 }
 
-// --- mk / mkdir: neue leere Datei oder neuen Ordner anlegen ---
 fat32_result fat32_create(fat32_fs *fs, const char *path, bool is_dir) {
     char parent[256], name[64];
     if (!split_path(path, parent, sizeof(parent), name, sizeof(name))) return FAT32_BAD_NAME;
@@ -519,15 +498,14 @@ fat32_result fat32_create(fat32_fs *fs, const char *path, bool is_dir) {
 
     fsinfo_invalidate(fs);
 
-    uint32_t first_cluster = 0;            // leere Datei: kein Cluster
+    uint32_t first_cluster = 0;
     if (is_dir) {
-        // Ein Ordner bekommt sofort einen Cluster mit den Einträgen "." und ".."
         first_cluster = alloc_cluster(fs, true);
         if (first_cluster == 0) return FAT32_DISK_FULL;
 
         fat32_dirent dots[2];
         make_entry(&dots[0], ".          ", ATTR_DIRECTORY, first_cluster, 0);
-        uint32_t parent_ref = (parent_dir == fs->root_cluster) ? 0 : parent_dir;  // Wurzel = 0
+        uint32_t parent_ref = (parent_dir == fs->root_cluster) ? 0 : parent_dir;
         make_entry(&dots[1], "..         ", ATTR_DIRECTORY, parent_ref, 0);
 
         uint8_t sector[512];
@@ -546,10 +524,10 @@ fat32_result fat32_create(fat32_fs *fs, const char *path, bool is_dir) {
     fat32_dirent entry;
     make_entry(&entry, name83, is_dir ? ATTR_DIRECTORY : ATTR_ARCHIVE, first_cluster, 0);
     if (!dir_write_entry(fs, &slot, &entry)) return FAT32_IO_ERROR;
+    if (!is_dir) rights_add_file(fs, path);
     return FAT32_OK;
 }
 
-// --- rm: Datei löschen ---
 fat32_result fat32_remove_file(fat32_fs *fs, const char *path) {
     fat32_dirent entry;
     fat32_entry_pos pos;
@@ -558,14 +536,12 @@ fat32_result fat32_remove_file(fat32_fs *fs, const char *path) {
     if (entry.attr & ATTR_DIRECTORY) return FAT32_IS_A_DIR;
 
     fsinfo_invalidate(fs);
-    // Erst den Eintrag löschen, dann die Cluster freigeben:
-    // Stürzt das System dazwischen ab, gehen nur Cluster verloren, es zeigt aber nichts auf Müll.
     if (!dir_delete_entry(fs, &pos)) return FAT32_IO_ERROR;
     free_chain(fs, fat32_entry_cluster(&entry));
+    rights_remove_file(fs, path);
     return FAT32_OK;
 }
 
-// Ersten Eintrag in 'dir' suchen, der nicht "." oder ".." ist
 static bool dir_first_child(fat32_fs *fs, uint32_t dir, fat32_dirent *out, fat32_entry_pos *pos) {
     uint32_t per_cluster = fs->cluster_bytes / sizeof(fat32_dirent);
     for (uint32_t c = dir; c >= 2 && c < FAT32_EOC; c = fat32_next_cluster(fs, c)) {
@@ -577,7 +553,7 @@ static bool dir_first_child(fat32_fs *fs, uint32_t dir, fat32_dirent *out, fat32
             if (first == 0x00) return false;
             if (first == 0xE5 || entries[i].attr == ATTR_LFN) continue;
             if (entries[i].attr & ATTR_VOLUME_ID) continue;
-            if (first == '.') continue;                    // "." und ".."
+            if (first == '.') continue; //"." und ".."
             *out = entries[i];
             pos->cluster = c;
             pos->index   = i;
@@ -587,9 +563,8 @@ static bool dir_first_child(fat32_fs *fs, uint32_t dir, fat32_dirent *out, fat32
     return false;
 }
 
-// Alles in einem Ordner löschen (rekursiv), den Ordner selbst aber nicht
 static fat32_result clear_dir(fat32_fs *fs, uint32_t dir, int depth) {
-    if (depth > 32) return FAT32_IO_ERROR;                 // Schutz vor kaputten Schleifen
+    if (depth > 32) return FAT32_IO_ERROR; //Schutz vor kaputten Schleifen
     fat32_dirent child;
     fat32_entry_pos pos;
     while (dir_first_child(fs, dir, &child, &pos)) {
@@ -604,7 +579,6 @@ static fat32_result clear_dir(fat32_fs *fs, uint32_t dir, int depth) {
     return FAT32_OK;
 }
 
-// --- rmdir: Ordner samt Inhalt löschen ---
 fat32_result fat32_remove_dir(fat32_fs *fs, const char *path) {
     fat32_dirent entry;
     fat32_entry_pos pos;
@@ -613,17 +587,17 @@ fat32_result fat32_remove_dir(fat32_fs *fs, const char *path) {
     if (!(entry.attr & ATTR_DIRECTORY)) return FAT32_NOT_A_DIR;
 
     uint32_t dir = fat32_entry_cluster(&entry);
-    if (dir < 2 || dir == fs->root_cluster) return FAT32_BAD_NAME;   // Wurzel nie löschen
+    if (dir < 2 || dir == fs->root_cluster) return FAT32_BAD_NAME; //Wurzel nie löschen
 
     fsinfo_invalidate(fs);
     r = clear_dir(fs, dir, 0);
     if (r != FAT32_OK) return r;
     if (!dir_delete_entry(fs, &pos)) return FAT32_IO_ERROR;
     free_chain(fs, dir);
+    rights_remove_dir(fs, path);
     return FAT32_OK;
 }
 
-// --- Datei komplett neu schreiben (für den Editor) ---
 fat32_result fat32_write_file(fat32_fs *fs, const char *path, const uint8_t *data, uint32_t len) {
     fat32_dirent entry;
     fat32_entry_pos pos;
@@ -633,12 +607,11 @@ fat32_result fat32_write_file(fat32_fs *fs, const char *path, const uint8_t *dat
 
     fsinfo_invalidate(fs);
 
-    // 1. Neue Cluster-Kette anlegen und die Daten hineinschreiben
     uint32_t first = 0, prev = 0, done = 0;
     while (done < len) {
         uint32_t c = alloc_cluster(fs, false);
         if (c == 0) { free_chain(fs, first); return FAT32_DISK_FULL; }
-        if (prev != 0) fat_set(fs, prev, c);       // an die Kette anhängen
+        if (prev != 0) fat_set(fs, prev, c); //an die Kette anhängen
         else           first = c;
 
         uint32_t n = (len - done < fs->cluster_bytes) ? len - done : fs->cluster_bytes;
@@ -652,7 +625,6 @@ fat32_result fat32_write_file(fat32_fs *fs, const char *path, const uint8_t *dat
         prev  = c;
     }
 
-    // 2. Verzeichniseintrag auf die neue Kette umbiegen
     uint32_t old_first = fat32_entry_cluster(&entry);
     entry.cluster_high = (uint16_t)(first >> 16);
     entry.cluster_low  = (uint16_t)(first & 0xFFFF);
@@ -660,23 +632,20 @@ fat32_result fat32_write_file(fat32_fs *fs, const char *path, const uint8_t *dat
     entry.mdate        = FAT32_DEFAULT_DATE;
     if (!dir_write_entry(fs, &pos, &entry)) return FAT32_IO_ERROR;
 
-    // 3. Erst jetzt die alte Kette freigeben
     free_chain(fs, old_first);
     return FAT32_OK;
 }
 
-// Liest die ganze Datei in einen neuen Speicherbereich und hängt '\0' an.
-// Rückgabe: Zeiger auf den Text (mit fat32_free_text freigeben) oder nullptr bei Fehler.
 char *fat32_read_text(fat32_fs *fs, const char *path, uint32_t *out_len) {
     fat32_dirent file;
-    if (!fat32_find(fs, path, &file)) return nullptr;            // gibt es nicht
-    if (file.attr & ATTR_DIRECTORY)   return nullptr;            // ist ein Ordner
+    if (!fat32_find(fs, path, &file)) return nullptr; //gibt es nicht
+    if (file.attr & ATTR_DIRECTORY)   return nullptr; //ist ein Ordner
 
-    char *text = (char *)mem_management::malloc(file.size + 1);  // +1 für '\0'
+    char *text = (char *)mem_management::malloc(file.size + 1); //+1 für '\0'
     if (!text) return nullptr;
 
     uint32_t n = fat32_read_file(fs, &file, (uint8_t *)text, file.size);
-    if (n != file.size) {                                        // Lesefehler
+    if (n != file.size) { //Lesefehler
         mem_management::memory_management_unit->free(text, file.size + 1);
         return nullptr;
     }
@@ -685,17 +654,14 @@ char *fat32_read_text(fat32_fs *fs, const char *path, uint32_t *out_len) {
     return text;
 }
 
-// Gibt den Speicher von fat32_read_text wieder frei
 void fat32_free_text(char *text, uint32_t len) {
     if (text) mem_management::memory_management_unit->free(text, len + 1);
 }
 
-// Schreibt 'content' in die Datei. Gibt es sie noch nicht, wird sie angelegt,
-// sonst wird ihr alter Inhalt komplett ersetzt.
 fat32_result fat32_write_text(fat32_fs *fs, const char *path, const char *content) {
     fat32_dirent existing;
     if (!fat32_find(fs, path, &existing)) {
-        fat32_result r = fat32_create(fs, path, false);          // neu anlegen
+        fat32_result r = fat32_create(fs, path, false); //neu anlegen
         if (r != FAT32_OK) return r;
     } else if (existing.attr & ATTR_DIRECTORY) {
         return FAT32_IS_A_DIR;

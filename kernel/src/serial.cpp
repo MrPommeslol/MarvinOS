@@ -17,7 +17,8 @@ int serial_init(void) {
     outb(COM1 + 4, 0x1E);  // 6. Testmodus ("Loopback") an
     outb(COM1 + 0, 0xAE);  // 7. Testbyte senden
     if (inb(COM1 + 0) != 0xAE) {
-        return 1;          // falsches Byte zurück -> Fehler
+        outb(COM1 + 4, 0x0F);
+        return 1;
     }
 
     outb(COM1 + 4, 0x0F);  // 8. Testmodus aus, normaler Betrieb

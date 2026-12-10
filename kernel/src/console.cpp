@@ -23,11 +23,32 @@ static uint64_t cursor_row = 0;
 static uint32_t fg_color = 0xFFFFFF;
 static uint32_t bg_color = 0x000000;
 
+#define SB_LINES 300
+#define SB_COLS  256
+
+static char     sb[SB_LINES][SB_COLS];
+static uint64_t top_line    = 0;
+static uint64_t view_offset = 0;
+
+static char *sb_row(uint64_t line) { return sb[line % SB_LINES]; }
+
+static void sb_clear_row(uint64_t line)
+{
+    char *r = sb_row(line);
+    for (uint64_t i = 0; i < SB_COLS; i++) r[i] = ' ';
+}
+
 // ---------- Hilfsfunktionen ----------
 
 static void draw_cell(char c, uint64_t col, uint64_t row)
 {
     fb_draw_char(c, margin + col * char_px, margin + row * line_px, fg_color, bg_color, scale);
+}
+
+static void put_cell(char c, uint64_t col, uint64_t row)
+{
+    draw_cell(c, col, row);
+    if (col < SB_COLS) sb_row(top_line + row)[col] = c;
 }
 
 static void draw_cursor(uint32_t color)
@@ -52,7 +73,9 @@ static void new_line(void)
         fb_fill_rect(0, 0, fb_width(), margin, bg_color);                                // oberer Rand
         fb_fill_rect(0, margin + (rows - 1) * line_px, fb_width(), line_px, bg_color);   // letzte Zeile
         cursor_row = rows - 1;
+        top_line++;
     }
+    sb_clear_row(top_line + cursor_row);
 }
 
 static void backspace(void)
@@ -71,7 +94,7 @@ static void backspace(void)
         return;
     }
 
-    draw_cell(' ', cursor_col, cursor_row);
+    put_cell(' ', cursor_col, cursor_row);
 }
 
 // ---------- Öffentliche Funktionen ----------
@@ -132,13 +155,58 @@ bool console_set_scale(uint64_t s)
 void console_clear(void)
 {
     fb_clear(bg_color);
-    cursor_row = 0;
-    cursor_col = 0;
+    cursor_row  = 0;
+    cursor_col  = 0;
+    top_line    = 0;
+    view_offset = 0;
+    for (uint64_t i = 0; i < SB_LINES; i++) sb_clear_row(i);
     cursor_show();
+}
+
+static void redraw_view(void)
+{
+    fb_clear(bg_color);
+    uint64_t first = top_line - view_offset;
+    uint64_t width = cols < SB_COLS ? cols : SB_COLS;
+    for (uint64_t r = 0; r < rows; r++)
+    {
+        const char *line = sb_row(first + r);
+        for (uint64_t c = 0; c < width; c++)
+        {
+            if (line[c] != ' ') draw_cell(line[c], c, r);
+        }
+    }
+    if (view_offset == 0) cursor_show();
+}
+
+static uint64_t max_offset(void)
+{
+    uint64_t limit = SB_LINES - rows;
+    return top_line < limit ? top_line : limit;
+}
+
+void console_scroll_up(void)
+{
+    if (view_offset >= max_offset()) return;
+    view_offset++;
+    redraw_view();
+}
+
+void console_scroll_down(void)
+{
+    if (view_offset == 0) return;
+    view_offset--;
+    redraw_view();
 }
 
 void console_putc(char c)
 {
+    if (view_offset != 0)
+    {
+        view_offset = 0;
+        redraw_view();
+    }
+
     cursor_hide();
 
     if (c == '\n')
@@ -151,7 +219,7 @@ void console_putc(char c)
     }
     else
     {
-        draw_cell(c, cursor_col, cursor_row);
+        put_cell(c, cursor_col, cursor_row);
         cursor_col++;
         if (cursor_col >= cols)
         {
@@ -177,6 +245,8 @@ void console_puts(const char *s)
 static uint32_t *saved_screen = nullptr;
 static uint64_t  saved_col = 0;
 static uint64_t  saved_row = 0;
+static char     *saved_sb  = nullptr;
+static uint64_t  saved_top = 0;
 
 bool console_save(void)
 {
@@ -185,6 +255,19 @@ bool console_save(void)
         saved_screen = (uint32_t *)mem_management::malloc(fb_buffer_size());
         if (!saved_screen) return false;
     }
+    if (!saved_sb)
+    {
+        saved_sb = (char *)mem_management::malloc(sizeof(sb));
+        if (!saved_sb) return false;
+    }
+    if (view_offset != 0)
+    {
+        view_offset = 0;
+        redraw_view();
+    }
+    const char *src = &sb[0][0];
+    for (uint64_t i = 0; i < sizeof(sb); i++) saved_sb[i] = src[i];
+    saved_top = top_line;
     cursor_hide();
     fb_save(saved_screen);
     cursor_show();
@@ -195,14 +278,18 @@ bool console_save(void)
 
 void console_restore(void)
 {
-    if (!saved_screen)
+    if (!saved_screen || !saved_sb)
     {
         console_clear();
         return;
     }
     fb_restore(saved_screen);
-    cursor_col = saved_col;
-    cursor_row = saved_row;
+    char *dst = &sb[0][0];
+    for (uint64_t i = 0; i < sizeof(sb); i++) dst[i] = saved_sb[i];
+    top_line    = saved_top;
+    view_offset = 0;
+    cursor_col  = saved_col;
+    cursor_row  = saved_row;
     cursor_show();
 }
 

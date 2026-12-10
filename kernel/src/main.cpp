@@ -4,6 +4,7 @@
 
 #include "serial.h"
 #include "kprintf.h"
+#include "errors.h"
 #include "fb.h"
 #include "console.h"
 #include "input.h"
@@ -14,6 +15,7 @@
 #include "fs/fat32.h"
 #include "shell/shell.h"
 #include "fs/fs_init.h"
+#include "usersystem/login.h"
 
 #include <new>
 // Set the base revision to 6, this is recommended as this is the latest
@@ -115,9 +117,7 @@ extern "C" void kmain() {
     }
 
     // Serielle ausgabe initialisieren
-    if (serial_init() != 0) {
-        hcf();
-    }
+    serial_init();
     serial_puts("\033[2J\033[H");
     kprintf("Serial output is working\n");
 
@@ -164,7 +164,7 @@ extern "C" void kmain() {
     if (!fat32_mount_first_drive())
     {
         kprintf("Keine FAT32-Partition gefunden!\n");
-        tprintf("Keine FAT32-Partition gefunden!\n");
+        eprintf(ERR_NO_DRIVE, "Keine FAT32-Partition gefunden!\n");
     }
     else
     {
@@ -173,12 +173,13 @@ extern "C" void kmain() {
 
     //Wilkommen Nachricht und Shell initiallisieren
     tprintf("Welcome to MarvinOS\n\n");
+    print_login();
     shell_print_prompt();
 
     //Polling
     while (1)
     {
-        InputLine line = input_get();
+        InputLine line = input_get(true);
         tupdate(line);
         if (input_is_finished(line))
         {

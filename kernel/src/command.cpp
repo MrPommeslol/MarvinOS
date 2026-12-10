@@ -1,10 +1,16 @@
 #include "command.h"
 #include "string.h"
-#include "user.h"
+#include "usersystem/us.h"
 #include "kprintf.h"
+#include "errors.h"
 #include "input.h"
 
 static bool is_space(char c) { return c == ' ' || c == '\n'; }
+
+static bool has_permission(const Command *cmd)
+{
+    return get_permission() <= cmd->required_level;
+}
 
 // Zerlegt die Zeile an Leerzeichen. Arbeitet direkt im Puffer:
 // Leerzeichen werden zu '\0', argv zeigt auf die Wortanfänge.
@@ -69,20 +75,19 @@ void command_execute(const char *line)
     const Command *cmd = find_command(argv[0]);
     if (cmd == nullptr)
     {
-        tprintf("Error: Unknown command! Use help for command information\n");
+        eprintf(ERR_UNKNOWN_COMMAND, "Error: Unknown command! Use help for command information\n");
         return;
     }
 
-    if (!user_has_permission(current_user, cmd->required_level))
+    if (!has_permission(cmd))
     {
-        tprintf("Error: Permission denied! '%s' requires level %u\n",
-                cmd->name, (unsigned int)cmd->required_level);
+        eprintf(ERR_PERMISSION_DENIED, "Error: Permission denied! '%s' requires level %u or lower (yours: %u)\n", cmd->name, (unsigned int)cmd->required_level, (unsigned int)get_permission());
         return;
     }
 
     if (!check_arg_count(cmd, argc - 1))
     {
-        tprintf("Error: Wrong arguments! Usage: ");
+        eprintf(ERR_WRONG_ARGUMENTS, "Error: Wrong arguments! Usage: ");
         print_usage(cmd);
         tprintf("\n");
         return;
@@ -99,7 +104,7 @@ void command_print_help(void)
         const Command *cmd = &command_table[i];
         print_usage(cmd);
         tprintf("  -  %s", cmd->description);
-        if (!user_has_permission(current_user, cmd->required_level))
+        if (!has_permission(cmd))
             tprintf("  (no permission)");
         tprintf("\n");
 

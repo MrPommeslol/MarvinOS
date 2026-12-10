@@ -17,7 +17,7 @@ struct Command
 {
     const char       *name;            // was man tippt
     const char       *description;     // für help
-    uint8_t           required_level;  // Rechte-Index
+    int               required_level;  // Rechte Stufe (255 Jeder kann ausführen/0 Nur Root)
     const CommandArg *args;            // Liste der Argumente (oder nullptr)
     size_t            arg_count;       // wie viele Einträge in args
     bool              variadic;        // darf das letzte Argument beliebig oft kommen?

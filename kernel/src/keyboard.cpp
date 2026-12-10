@@ -14,6 +14,10 @@
 
 #define SC_ALTGR   0x38   // nach 0xE0: rechte Alt-Taste (AltGr)
 #define SC_SZ      0x0C   // Taste ß
+#define SC_UP      0x48   // Pfeiltasten
+#define SC_DOWN    0x50
+#define SC_LEFT    0x4B
+#define SC_RIGHT   0x4D
 
 static int shift_pressed = 0; // 1 = Shift wird gerade gehalten
 static int extended      = 0; // 1 = vorheriges Byte war 0xE0
@@ -104,6 +108,11 @@ char keyboard_poll(void)
         {
             extended = 0;
             if ((scancode & 0x7F) == SC_ALTGR) altgr_pressed = !(scancode & 0x80);
+            if (scancode & 0x80) continue;
+            if (scancode == SC_UP) return KEY_UP;
+            if (scancode == SC_DOWN) return KEY_DOWN;
+            if (scancode == SC_LEFT) return KEY_LEFT;
+            if (scancode == SC_RIGHT) return KEY_RIGHT;
             continue;
         }
 

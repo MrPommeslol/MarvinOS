@@ -1,5 +1,6 @@
 #include "ahci_handler.h"
 #include "../kprintf.h"
+#include "../errors.h"
 #include "ahci_device_manager.h"
 #include "../memory_management/memory_management.h"
 #include "../memory.hpp"
@@ -25,25 +26,28 @@ void ahci_handler::ahci_port_configure(volatile ahci_port *port, int port_no) {
     kprintf(" -> waiting for idle...\n");
     while (port->command_and_status & 0x4000 || port->command_and_status & 0x8000); // Wait to Idle
 
-    // Clearing Buffer for port
-    memset((void *)&command_list[port_no], 0, sizeof(ahci_command_header));
-    memset((void *)&command_table[port_no], 0, sizeof(ahci_command_table));
-    memset((void *)(buffer + (port_no * BUFFER_SIZE)), 0, BUFFER_SIZE);
+    // Eine 4-KiB-Seite pro Port: Command List (1 KiB) + FIS-Bereich (256 Byte) + Command Table
+    uint8_t *raw = (uint8_t *)mem_management::malloc(2 * 4096);
+    uint8_t *page = (uint8_t *)(((uintptr_t)raw + 4095) & ~(uintptr_t)4095);
+    memset(page, 0, 4096);
+    command_list[port_no]  = (ahci_command_header *)page;          //Offset 0, 1024-Byte ausgerichtet
+    fis_area[port_no]      = page + 1024;                          //Offset 1024, 256-Byte ausgerichtet
+    command_table[port_no] = (ahci_command_table *)(page + 1280);  //Offset 1280, 128-Byte ausgerichtet
 
     // Physical adress to Hardware
-    uint64_t command_list_base_physical = mem_management::virtual_to_physical(&command_list[port_no]);
+    uint64_t command_list_base_physical = mem_management::virtual_to_physical(command_list[port_no]);
     port->command_list_base_address          = (uint32_t)command_list_base_physical;
     port->command_list_base_address_upper    = (uint32_t)(command_list_base_physical >> 32);
 
-    uint64_t FIS_base_physical_address = mem_management::virtual_to_physical(buffer + (port_no * 256));
+    uint64_t FIS_base_physical_address = mem_management::virtual_to_physical(fis_area[port_no]);
     port->FIS_base_address           = (uint32_t)FIS_base_physical_address;
     port->FIS_base_address_upper     = (uint32_t)(FIS_base_physical_address >> 32);
 
-    uint64_t command_table_descriptor_base_physical_address = mem_management::virtual_to_physical(&command_table [port_no]);
-    command_list[port_no].command_table_descriptor_base_address          = (uint32_t)command_table_descriptor_base_physical_address;
-    command_list[port_no].command_table_descriptor_base_address_upper    = (uint32_t)(command_table_descriptor_base_physical_address >> 32);
-    command_list[port_no].command_fis_length = 5;
-    command_list[port_no].physical_region_descriptor_table_length = 1;
+    uint64_t command_table_descriptor_base_physical_address = mem_management::virtual_to_physical(command_table[port_no]);
+    command_list[port_no]->command_table_descriptor_base_address          = (uint32_t)command_table_descriptor_base_physical_address;
+    command_list[port_no]->command_table_descriptor_base_address_upper    = (uint32_t)(command_table_descriptor_base_physical_address >> 32);
+    command_list[port_no]->command_fis_length = 5;
+    command_list[port_no]->physical_region_descriptor_table_length = 1;
 
     kprintf(" -> waiting for AHCI device to finish reading data...\n");
     while (port->command_and_status & 0x8000);
@@ -61,7 +65,7 @@ void ahci_handler::ahci_init(pci_device_address address) {
 
     uint32_t abar_register = read_pci_information(extend_pci_device_address(address, 0x24));
     if ((abar_register & 0x7) != 0 || (abar_register & 0xFFFFFFF0) == 0) {
-        tprintf("AHCI ERROR: invalid memory BAR5: 0x%x\n", abar_register);
+        eprintf(ERR_DISK, "AHCI ERROR: invalid memory BAR5: 0x%x\n", abar_register);
         return;
     }
 
@@ -70,7 +74,7 @@ void ahci_handler::ahci_init(pci_device_address address) {
         mem_management::map_mmio(abar_physical_address, 0x1100)
     );
     if (!hba) {
-        tprintf("AHCI ERROR: could not map BAR5 at 0x%x\n", static_cast<uint32_t>(abar_physical_address));
+        eprintf(ERR_DISK, "AHCI ERROR: could not map BAR5 at 0x%x\n", static_cast<uint32_t>(abar_physical_address));
         return;
     }
     hba->global_host_control |= 1u << 31;
@@ -115,12 +119,12 @@ int ahci_handler::ahci_dma_transfer(
     int slot = 0;
 
     //PREPARE HEADER OF PORT
-    volatile ahci_command_header *command_header_of_port = &command_list[port_no];
+    volatile ahci_command_header *command_header_of_port = command_list[port_no];
     command_header_of_port->command_fis_length = 5;
     command_header_of_port->write = is_write;
 
     //PREPARE TABLE ENTRY OF PORT BY CLEARING IT
-    volatile ahci_command_table *command_table_entry_of_port = &command_table [port_no];
+    volatile ahci_command_table *command_table_entry_of_port = command_table[port_no];
     uint8_t *byte_ptr = (uint8_t *)command_table_entry_of_port;
     for (size_t k = 0; k < sizeof(ahci_command_table); k++)
     {
@@ -136,7 +140,7 @@ int ahci_handler::ahci_dma_transfer(
     {
         if (prdt_index >= 8)
         {
-            tprintf("AHCI ERROR: Transfer exceeds max PRDT entries (8)!\n");
+            eprintf(ERR_DISK, "AHCI ERROR: Transfer exceeds max PRDT entries (8)!\n");
             return 0;
         }
 
@@ -158,7 +162,8 @@ int ahci_handler::ahci_dma_transfer(
         prdt_index++;
     }
 
-    command_header_of_port->physical_region_descriptor_byte_count = prdt_index; // Set the actual number of PRDT entries used
+    command_header_of_port->physical_region_descriptor_table_length = prdt_index; // Set the actual number of PRDT entries used
+    command_header_of_port->physical_region_descriptor_byte_count = 0;
 
     volatile uint8_t *fis = (volatile uint8_t *)command_table_entry_of_port->command_fis;
     fis[0] = AHCI_FIS_TYPE_REG_H2D;
@@ -185,7 +190,7 @@ int ahci_handler::ahci_dma_transfer(
         spin++;
         if (spin > 1000000)
         {
-            tprintf("AHCI ERROR: Harddrive blocked (tfd: 0x%x)\n", port->task_file_data);
+            eprintf(ERR_DISK, "AHCI ERROR: Harddrive blocked (tfd: 0x%x)\n", port->task_file_data);
             return 0;
         }
     }
@@ -204,14 +209,14 @@ int ahci_handler::ahci_dma_transfer(
 
         if (port->interrupt_status & (1 << 30))
         {
-            tprintf("AHCI ABBRUCH: DMA-Fehler!\n");
+            eprintf(ERR_DISK, "AHCI ABBRUCH: DMA-Fehler!\n");
             return 0;
         }
 
         spin++;
         if (spin > 2000000)
         {
-            tprintf("AHCI TIMEOUT! (ci: 0x%x, tfd: 0x%x)\n", port->command_issue, port->task_file_data);
+            eprintf(ERR_DISK, "AHCI TIMEOUT! (ci: 0x%x, tfd: 0x%x)\n", port->command_issue, port->task_file_data);
             return 0;
         }
         __asm__ volatile("pause" ::: "memory");

@@ -18,4 +18,7 @@ uint64_t console_max_scale(void);
 
 void console_set_colors(uint32_t fg, uint32_t bg);
 
+void console_scroll_up(void);
+void console_scroll_down(void);
+
 void tupdate(const InputLine& line);

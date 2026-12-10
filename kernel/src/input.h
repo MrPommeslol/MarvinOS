@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #define INPUT_MAX 128
+#define HISTORY_MAX   10
 
 struct InputLine
 {
@@ -12,5 +13,5 @@ struct InputLine
 };
 
 void input_init(void);
-InputLine input_get(void);
+InputLine input_get(bool use_history = false);
 bool input_is_finished(const InputLine& line);

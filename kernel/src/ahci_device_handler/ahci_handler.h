@@ -257,9 +257,9 @@ class ahci_handler {
         ahci_port *ports[32];
         int number_of_ahci_ports = 0;
 
-        ahci_command_header command_list[MAX_PORTS_PER_AHCI_DEVICE];
-        ahci_command_table command_table[MAX_PORTS_PER_AHCI_DEVICE];
-        information_byte buffer[BUFFER_SIZE * MAX_PORTS_PER_AHCI_DEVICE];
+        ahci_command_header *command_list[MAX_PORTS_PER_AHCI_DEVICE];
+        ahci_command_table *command_table[MAX_PORTS_PER_AHCI_DEVICE];
+        information_byte *fis_area[MAX_PORTS_PER_AHCI_DEVICE];
 
         void ahci_init (pci_device_address address);
         void ahci_port_configure(volatile ahci_port *port, int port_no);
