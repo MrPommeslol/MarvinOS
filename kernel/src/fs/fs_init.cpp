@@ -39,6 +39,6 @@ void fs_init()
     if (!g_root_fs) return;
 
     if (!ensure_dir("/boot")) return;
-    ensure_file("/boot/user.txt", "Das ist die user Datei");
+    ensure_file("/boot/user.txt", "1\n1;DEEP_THOUGHT;0;6TIMES7=42\n");
     ensure_file("/boot/data.txt", "Das ist die Data Datei");
 }
