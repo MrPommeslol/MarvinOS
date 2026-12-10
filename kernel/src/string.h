@@ -14,6 +14,7 @@ void strcpy(char *dest, const char *src);
 int strcmp(const char *a, const char *b);
 
 void strcat(char *dest, const char *src);
+
 class String
 {
   

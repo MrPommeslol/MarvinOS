@@ -64,7 +64,7 @@ void command_execute(const char *line)
 
     char *argv[MAX_ARGS];
     int argc = tokenize(copy, argv, MAX_ARGS);
-    if (argc == 0) return;                       // leere Zeile: nichts tun
+    if (argc == 0) return;
 
     const Command *cmd = find_command(argv[0]);
     if (cmd == nullptr)
@@ -88,7 +88,7 @@ void command_execute(const char *line)
         return;
     }
 
-    cmd->handler(argc - 1, argv + 1);            // ohne den Befehlsnamen
+    cmd->handler(argc - 1, argv + 1);
 }
 
 void command_print_help(void)
