@@ -2,12 +2,14 @@
 
 MarivnOS ist ein Betriebssystem auf der Basis des Limine-Bootloaders und eine Referenz zu dem Film "Per Anhalter durch die Galaxis"
 
+Entwickler: Emil Wiemuth, Elias Niebergal, Leon Söns und Lenny Büchner
+
 ## Beschreibung
 
 MarvinOS basiert auf wie Marvin, ein Roboter aus dem Film "Per Anhalter durch die Galaxis". Dieser besitzt „ein Gehirn von der Größe eines Planeten“ und ist der Prototyp für Roboter mit „Echtem Menschlichen Persönlichkeitsbild“ (EMP), wodurch er manisch-depressiv ist und sich ständig beschwert.
 Unser Betriebssystem ist ebenfalls depressiv, nicht wegen großer Intelligenz oder dem Umfang seiner Fähigkeiten, sondern weil es als einziges Betriebssystem nicht KI-gestützt entwickelt wurde und somit einen sonders geringen Funktionsumfang besitzt.
 
-Es verfügt gerade Mal über eine [Memory Management Unit](#memory-management-unit), eine [Konsole](#konsole) mit [rudimentären Befehlen](#befehle) und [simpler Bildschirmausgabe](#bildschirmausgabe), einem [User-System](#user-system) und einem [Datei-System](#datei-system) mit Rechteveraltung. Ein geradezu minimaler Umfang für ein Betriebssystem.
+Es verfügt gerade Mal über eine [Memory Management Unit](#memory-management-unit), eine [Konsole](#konsole) mit [rudimentären Befehlen](#befehle) und [simpler Bildschirmausgabe](#bildschirmausgabe), einem [User-System](#user-system) und einem [Datei-System](#datei-system) mit Rechteverwaltung. Ein geradezu minimaler Umfang für ein Betriebssystem.
 
 Der sich daraus ergebende Minderwertigkeitskomplex verschlägt MarvinOS in eine depressive Stimmung, wodurch es mit den Sprüchen von Marvin versucht, seine mangelnden Fähigkeiten zu kompensieren.
 
@@ -15,7 +17,9 @@ Der sich daraus ergebende Minderwertigkeitskomplex verschlägt MarvinOS in eine 
 
 ## Starten
 
-Um MarvinOS nutzen zu können, braucht es zwei Schritte:
+Alle benötigten Dateien sind in der `MarvinOS Leon Lenny Elias Emil.zip` zu finden, zusammen mit einer ausführlichen Erklärung, wie man MarvinOS in VirtualBox einbindet.
+
+Möchte man MarvinOS selber kompilieren, müssen folgende zwei Schritte gemacht werden:
 
 1. Eine FAT32 Partition erstellen
 2. Diese in die VM einbinden
@@ -43,19 +47,19 @@ Dieser Befehl allokiert den gewünschten Speicher:
 
 #### 2. Anbindung der Partition an das MacOS-System
 
-um die Partition formatieren zu können, muss sie als Laufwerk an das MacOS-System angehangen werden:
+Um die Partition formatieren zu können, muss sie als Laufwerk an das MacOS-System angehangen werden:
 
 ```sh
 hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount <partitionsname>.img
 ```
 
-nun muss die ID der "Disk" ausgelesen werden:
+Nun muss die ID der "Disk" ausgelesen werden:
 
 ```sh
 hdiutil info
 ```
 
-unter ```/dev/disk<diskID>``` kann die ID ausgelesen werden.
+Unter ```/dev/disk<diskID>``` kann die ID ausgelesen werden.
 
 #### 3. Erstellung einer FAT32 Partition
 
@@ -143,28 +147,34 @@ Das Aufrufen eines Befehls wird von der Command-Schnittstelle gehandhabt und sie
 
 Die Entwickler wollten gegen den Mainstream gehen und haben deshalb die allgemein etablierten Namen für manche Befehle verändert:
 
-| Befehl                      | Beschreibung                                                                             |
-| --------------------------- | ---------------------------------------------------------------------------------------- |
-| `help`                      | Zeigt alle Befehle                                                                       |
-| `echo <text>`               | Zeigt den Text auf der Konsole an                                                        |
-| `clear`                     | Leert die Bildschrimausgabe                                                              |
-| `whoami`                    | Zeigt den jetzigen Nutzer                                                                |
-| `ls <path>`                 | Zeigt Inhalt des Pfades an                                                               |
-| `cd <path>`                 | Zu angegebenen Pfad springen                                                             |
-| `cat <file>`                | Die angegebene Datei im Editor öffnen                                                    |
-| `mk <file>`                 | Erstellt die angegebene Datei                                                            |
-| `mkdir <path>`              | Erstellt den angegebene Pfad                                                             |
-| `rm <file>`                 | Löscht die angegebene Datei                                                              |
-| `rmdir <path>`              | Löscht den angegebenen Pfad und alles darin                                              |
-| `read <file>`               | Gibt den Inhalt der angegebenen Datei auf der Konsole aus                                |
-| `write <file> <text>`       | Schreibt den angegebenen Text in die Datei und erstellt diese, falls sie nicht existiert |
-| `fontsize <size>`           | Stellt die Größe der Schrift ein                                                         |
-| `color <bgcolor> <txtcolor` | Stellt die Farbe des Hintergrunds und der Schrift ein                                    |
-| `shutdown`                  | Fährt den PC (/die VM) herunter                                                          |
+| Befehl                            | Beschreibung                                                                             |
+| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `help`                            | Zeigt alle Befehle                                                                       |
+| `echo <text>`                     | Zeigt den Text auf der Konsole an                                                        |
+| `clear`                           | Leert die Bildschrimausgabe                                                              |
+| `whoami`                          | Zeigt den jetzigen Nutzer                                                                |
+| `ls <path>`                       | Zeigt Inhalt des Pfades an                                                               |
+| `cd <path>`                       | Zu angegebenen Pfad springen                                                             |
+| `cat <file>`                      | Die angegebene Datei im Editor öffnen                                                    |
+| `mk <file>`                       | Erstellt die angegebene Datei                                                            |
+| `mkdir <path>`                    | Erstellt den angegebene Pfad                                                             |
+| `rm <file>`                       | Löscht die angegebene Datei                                                              |
+| `rmdir <path>`                    | Löscht den angegebenen Pfad und alles darin                                              |
+| `read <file>`                     | Gibt den Inhalt der angegebenen Datei auf der Konsole aus                                |
+| `write <file> <text>`             | Schreibt den angegebenen Text in die Datei und erstellt diese, falls sie nicht existiert |
+| `fontsize <size>`                 | Stellt die Größe der Schrift ein                                                         |
+| `color <bgcolor> <txtcolor>`       | Stellt die Farbe des Hintergrunds und der Schrift ein                                    |
+| `chuser`                          | Als anderen User einloggen                                                               |
+| `mkuser <name>`                   | Erstellt einen neuen User                                                                |
+| `rmuser <name>`                   | Löscht einen User                                                                        |
+| `uduser <name>`                   | Ändern des Namens, des Permission-Levels oder des Passworts eines Users                  |
+| `rights <file>`                   | Zeigt wer die angegebene Datei lesen und schreiben kann                                  |
+| `chrights <file> <user> <rights>` | Zugriffsrechte einer Datei ändern                                                        |
+| `shutdown`                        | Fährt den PC (/die VM) herunter                                                          |
 
 ### Memory Management Unit
 
-Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert. Um die Fragmentierung des Speichers zu minimieren, wird beim Allokieren von Beginn an nach der ersten Lücke gesucht, in die der Block gespeichert werden kann. Jedoch wurde die Fragmentierung als geringes Problem betrachtet, ebenfalls begründet mit der Menge an Speicher, die zur Verfügung gestellt wird. Die Blöcke werden hierbei nicht in Pages unterteilt und werden direkt hintereinandergeschrieben, benötigen also kein Padding.
+Die Memory Management Unit, das Herz eines jeden Betriebssystems und ein fundamentaler Baustein für jegliche Programme. Auf jeden Fall kein Ort, wo sich das Sparen gespart werden sollte. Doch selbst hier bleibt Marvin nicht verschont. Eine mangelnde Dokumentation des Limine-Bootloader führte zu einer einzigartigen Implementation für die Allokation von Speicher. Jegliche Beschwerden von MarvinOS wurden nicht angenommen, die Implementation sei "nicht schön aber selten". Seine Entwickler haben ihm zum Anfang, ganz nach dem Motto "`free()` gibt es noch nicht, aber wer braucht schon Speicherfreigabe, wenn er 4 G Memory hat?", die Fähigkeit genommen, Speicher wieder freizugeben. Diesen Fehler fiel den Entwicklern jedoch später auf die Füße und ein `free()` wurde nachträglich hinzugefügt, MarvinOS hat diese Situation aus Sicherheit nicht kommentiert. Um die Fragmentierung des Speichers zu minimieren, wird beim Allokieren von Beginn an nach der ersten Lücke gesucht, in die der Block gespeichert werden kann. Jedoch wurde die Fragmentierung als geringes Problem betrachtet, ebenfalls begründet mit der Menge an Speicher, die zur Verfügung gestellt wird. Die Blöcke werden hierbei nicht in Pages unterteilt und werden direkt hintereinander geschrieben, benötigen also kein Padding.
 
 ### User-System
 
